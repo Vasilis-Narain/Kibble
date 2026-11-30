@@ -201,8 +201,7 @@ void display_hw_init(void) {
 
     // Display orientation -> transpose + flip (for landscape)
     display_write_cmd(DCMD_MADCTL);
-    //display_write_data(DCMD_MADCTL_MV_BITS | DCMD_MADCTL_MX_BITS);
-    display_write_data(0);
+    display_write_data(DCMD_MADCTL_MV_BITS | DCMD_MADCTL_MX_BITS);
 
     // Pixel format -> RGB565
     display_write_cmd(DCMD_COLMOD);
