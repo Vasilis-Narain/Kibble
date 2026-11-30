@@ -29,6 +29,9 @@
 #define DC_ADDR_LINE 16
 #define DISPLAY_TIMEOUT_MS 100
 
+#define DISPLAY_NOTIFY_MDMA 0
+#define DISPLAY_NOTIFY_TE 1
+
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
 //NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
 #define CMD_ADDR ((volatile uint8_t *)DISPLAY_FMC_BASE)
@@ -99,7 +102,7 @@ void display_ll_end_frame(void) {
     }
     while (mdma_busy) {
         uint32_t status;
-        if (xTaskNotifyWait(0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+        if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
             LOG("mdma timeout\r\n");
             Error_Handler();
         }
@@ -107,6 +110,10 @@ void display_ll_end_frame(void) {
             LOG("mdma error: %lu\r\n", mdma_error);
             Error_Handler();
         }
+    }
+    xTaskNotifyStateClearIndexed(NULL, DISPLAY_NOTIFY_TE);
+    if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
+        LOG("TE timeout\r\n");
     }
 
     // Claim bus
@@ -130,7 +137,7 @@ void display_ll_end_frame(void) {
 
 static inline void mdma_process_irq(Display_Tx_Cplt_Status_t status) {
     BaseType_t woken = pdFALSE;
-    xTaskNotifyFromISR(caller, status, eSetValueWithOverwrite, &woken);
+    xTaskNotifyIndexedFromISR(caller, DISPLAY_NOTIFY_MDMA, status, eSetValueWithOverwrite, &woken);
     portYIELD_FROM_ISR(woken);
 }
 static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
@@ -143,6 +150,15 @@ static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
     mdma_error = HAL_MDMA_GetError(hmdma);
     COMPILER_FENCE;
     mdma_process_irq(DISPLAY_TX_ERR);
+}
+
+void te_irq_callback(void) {
+    if (caller == NULL) { // make sure everything else is set up before we consdier te.
+        return;
+    }
+    BaseType_t woken = pdFALSE;
+    xTaskNotifyIndexedFromISR(caller, DISPLAY_NOTIFY_TE, 0, eSetValueWithOverwrite, &woken);
+    portYIELD_FROM_ISR(woken);
 }
 
 void display_init(void) {
@@ -295,8 +311,8 @@ void display_hw_init(void) {
     display_write_cmd(DCMD_DISPON);
 
     // TE pin on
-    //display_write_cmd(DCMD_TEON);
-    //display_write_data(0x00); // V-Blanking only (one pulse per frame on end)
+    display_write_cmd(DCMD_TEON);
+    display_write_data(0x00); // V-Blanking only (one pulse per frame on end)
 
     // store ccr_max
     ccr_max = __HAL_TIM_GET_AUTORELOAD(pwm_handle) + 1u;

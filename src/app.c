@@ -44,13 +44,14 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
     case SD_DET_Pin:
         sd_det_irq_callback();
         break;
+    case LCD_TE_Pin:
+        te_irq_callback();
+        break;
     default: // not implemented pins
         break;
     }
 }
 
-//NOTE(vasilis): eventually the TE pin from the display will drive frame update
-//targetting 60fps
 static void frame_loop(void *pvParameters) {
     (void)pvParameters;
 
@@ -58,7 +59,6 @@ static void frame_loop(void *pvParameters) {
     sd_diskio_hw_test();
 #endif // FS_TEST
 
-    TickType_t last_wake_time = xTaskGetTickCount();
     static uint32_t frame = 0;
     uint32_t data = 0;
     for (;;) {
@@ -87,8 +87,6 @@ static void frame_loop(void *pvParameters) {
         display_begin_frame();
         fill_buffer(++data);
         display_end_frame();
-
-        vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(17));
     }
 
     vTaskDelete(NULL);

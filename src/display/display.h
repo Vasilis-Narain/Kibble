@@ -21,5 +21,6 @@ void display_end_frame(void);
 void display_hw_init(void);
 void display_init(void);
 void display_set_brightness(float brightness);
+void te_irq_callback(void);
 
 #endif // KIBBLE_DISPLAY_H
