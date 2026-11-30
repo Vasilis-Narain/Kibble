@@ -7,21 +7,27 @@
 #include "display_commands.h"
 
 #include <stdint.h>
+#include <string.h>
+
+#include "FreeRTOS.h" // IWYU pragma: keep
+#include "task.h"
 
 #include "main.h"
 #include "stm32h7xx_hal.h"
 
-//#include "mdma.h"
+#include "mdma.h"
 
-//#include "mem_sections.h"
+#include "mem_sections.h"
 #include "stm32h7xx_hal_gpio.h"
 #include "stm32h7xx_hal_tim.h"
 #include "tim.h"
 
+#include "log.h"
+
 #define DISPLAY_BUS_WIDTH FMC_NORSRAM_MEM_BUS_WIDTH_8
 #define DISPLAY_FMC_BASE 0x60000000u // NE1 bank base
 #define DC_ADDR_LINE 16
-#define FB_SIZE_16BYTE (SCREEN_WIDTH * SCREEN_HEIGHT)
+#define FB_SIZE_16BIT (SCREEN_WIDTH * SCREEN_HEIGHT)
 
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
 //NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
@@ -35,21 +41,22 @@
 #endif
 
 // private functions:
+static void display_hw_init(void);
 static inline void display_write_cmd(ST7789VI_Cmd cmd);
 static inline void display_write_data(uint16_t data);
 static inline void display_hw_reset(void);
+static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma);
+static void mdma_repeat_block_tx_cplt_callback(MDMA_HandleTypeDef *hmdma);
 
 // private variables
+static TaskHandle_t display_task_handle;
 static TIM_HandleTypeDef *pwm_handle = &htim14;
 static uint32_t ccr_max;
-#if 0
 static MDMA_HandleTypeDef *mdma_handle = &hmdma_mdma_channel0_sw_0; // mdma handle alias
-static volatile uint32_t transfer_error_detected = 0;               // Tx Error detected flag (isr sets)
-static volatile uint32_t transfer_complete_detected = 0;            // Tx Cplt detected flag (isr sets)
 
 // Frame buffer (tx buffer)
 // NOTE(vasilis): pixel x,y is fb[y * SCREEN_WIDTH + x]
-static DMA_NOCACHE uint16_t fb[FB_SIZE_16BYTE];
+static DMA_NOCACHE uint16_t fb[FB_SIZE_16BIT];
 
 // tmp naive buffer filling
 static void fill_buffer(uint16_t *ptr, uint32_t len, uint16_t data) {
@@ -57,7 +64,6 @@ static void fill_buffer(uint16_t *ptr, uint32_t len, uint16_t data) {
         ptr[i] = i + data;
     }
 }
-#endif // 0
 
 // Sets pwm duty cycle
 static inline void display_set_pwm_duty_cycle(uint32_t value) {
@@ -78,6 +84,72 @@ void display_set_brightness(float brightness) {
     display_set_pwm_duty_cycle(val);
 }
 
+typedef enum {
+    DISPLAY_TX_CPLT = 1u,
+    DISPLAY_TX_ERR = 0xFFFFFFFFu
+} Display_Tx_Cplt_Status_t;
+
+void display_task(void *params) {
+    (void)params;
+
+    // init buffer to 0 (RAM_NOCACHE is NOLOAD)
+    memset(fb, 0, sizeof(fb));
+    uint16_t data = 0;
+
+    if (HAL_MDMA_Start_IT(mdma_handle,
+            (uint32_t)fb,        // mdma source qaddress
+            (uint32_t)DATA_ADDR, // mdma destination address
+            SCREEN_WIDTH * 2,    // mdma block length in bytes
+            SCREEN_HEIGHT        // mdma block count
+            ) != HAL_OK) {
+        Error_Handler();
+    }
+
+    for (;;) {
+        Display_Tx_Cplt_Status_t tx_cplt;
+        xTaskNotifyWait(0, 0, (uint32_t *)&tx_cplt, portMAX_DELAY);
+
+        if (tx_cplt == DISPLAY_TX_ERR) {
+            LOG("tx_cplt_error\r\n");
+        }
+
+        // here we update fb
+        data++;
+        fill_buffer(fb, sizeof(fb), data);
+    }
+
+    vTaskDelete(NULL);
+}
+static inline void mdma_process_irq(Display_Tx_Cplt_Status_t status) {
+    BaseType_t woken = pdFALSE;
+    xTaskNotifyFromISR(display_task_handle, status, eSetValueWithOverwrite, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+static void mdma_repeat_block_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
+    (void)hmdma;
+    mdma_process_irq(DISPLAY_TX_CPLT);
+}
+static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
+    (void)hmdma;
+    mdma_process_irq(DISPLAY_TX_ERR);
+}
+
+void display_init(void) {
+    display_hw_init(); // display init sequence
+
+    // register irq callbacks
+    HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_REPBLOCKCPLT_CB_ID, mdma_repeat_block_tx_cplt_callback);
+    HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_ERROR_CB_ID, mdma_tx_err_callback);
+
+    if (xTaskCreate(display_task, "display_task", 512, NULL, 5, &display_task_handle) != pdPASS) {
+        Error_Handler();
+    }
+}
+
+//////////////////////
+// HW INIT SEQUENCE //
+//////////////////////
+
 #define DISPLAY_MIN_RESET_DELAY_MS 120u
 #define DCMD_COLMOD_RGB_LSB 4
 #define DCMD_COLMOD_BITS_LSB 0
@@ -93,7 +165,7 @@ void display_set_brightness(float brightness) {
 
 // runs  display init sequence
 // NOTE(vasilis): this function blocks -- heavily (use at init, as the name suggests)
-void display_init(void) {
+static void display_hw_init(void) {
     // Hardware reset
     display_hw_reset();
 
