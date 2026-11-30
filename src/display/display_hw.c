@@ -291,7 +291,7 @@ void display_hw_init(void) {
     // Endianness fix (NOTE(vasilis): for Prototype only as final will use 16-bit direct)
     display_write_cmd(DCMD_RAMCTRL);
     display_write_data(0x00);
-    display_write_data(0x11); // only sets the relevant bit
+    display_write_data(0xf8); // only sets the relevant bit
 
     // X address start/end -> sets 0..319
     display_write_cmd(DCMD_CASET);

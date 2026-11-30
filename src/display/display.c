@@ -11,8 +11,12 @@ static uint16_t *fb;
 // tmp naive buffer filling
 void fill_buffer(uint16_t data) {
     (void)data;
-    //uint16_t color = (data & 1u) ? 0xf800u : 0x001fu; // red/blue alternating
-    uint16_t color = 0x07e0u;
+    uint16_t green = 0x07e0u;
+    uint16_t red = 0xf800u;
+    uint16_t blue = 0x00f8u;
+    uint16_t c_table[] = {green, red, blue};
+    static uint32_t c_index = 0;
+    uint16_t color = ((data >> 5) & 1u) ? c_table[++c_index] : c_table[c_index]; // red/blue alternating
     for (uint32_t i = 0; i < FB_SIZE_16BIT; ++i) {
         fb[i] = color;
     }
