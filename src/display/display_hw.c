@@ -41,7 +41,6 @@
 #endif
 
 // private functions:
-static void display_hw_init(void);
 static inline void display_write_cmd(ST7789VI_Cmd cmd);
 static inline void display_write_data(uint16_t data);
 static inline void display_hw_reset(void);
@@ -167,7 +166,7 @@ void display_init(void) {
 
 // runs  display init sequence
 // NOTE(vasilis): this function blocks -- heavily (use at init, as the name suggests)
-static void display_hw_init(void) {
+void display_hw_init(void) {
     // Hardware reset
     display_hw_reset();
 

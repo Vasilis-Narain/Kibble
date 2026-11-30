@@ -90,9 +90,10 @@ static void frame_loop(void *pvParameters) {
 }
 
 void app_main(void) {
-    display_init();
+    display_hw_init(); // display init sequence
     input_joystick_init();
     audio_init();
+    display_init();
 
     //NOTE(vasilis): tmp for on-device testing of Sfx system
     laser = audio_sfx_load(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);

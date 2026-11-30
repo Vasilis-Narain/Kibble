@@ -10,6 +10,7 @@
 #define SCREEN_HEIGHT 240u
 
 // display_hw.c
+void display_hw_init(void);
 void display_init(void);
 void display_set_brightness(float brightness);
 
