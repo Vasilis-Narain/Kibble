@@ -18,7 +18,7 @@
 #include "sd.h"
 #include "display.h"
 
-#define FS_TEST 1
+#define FS_TEST 0
 
 #if (FS_TEST == 1)
 #include "sd_fs/sd_diskio_test_hw.c"
