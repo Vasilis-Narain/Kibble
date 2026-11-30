@@ -45,7 +45,7 @@ static inline void display_write_cmd(ST7789VI_Cmd cmd);
 static inline void display_write_data(uint16_t data);
 static inline void display_hw_reset(void);
 static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma);
-static void mdma_repeat_block_tx_cplt_callback(MDMA_HandleTypeDef *hmdma);
+static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma);
 
 // private variables
 static TIM_HandleTypeDef *pwm_handle = &htim14;
@@ -73,7 +73,7 @@ void display_set_brightness(float brightness) {
     if (brightness > 1.0f) {
         brightness = 1.0f;
     }
-    if (brightness < 0.0f) {
+    if (!(brightness > 0.0f)) {
         brightness = 0.0f;
     }
     val = (uint32_t)(ccr_max * brightness * brightness + 0.5f);
@@ -104,7 +104,7 @@ void display_ll_end_frame(void) {
             Error_Handler();
         }
         if (status == DISPLAY_TX_ERR) {
-            LOG("mdma error: %ul\r\n", mdma_error);
+            LOG("mdma error: %lu\r\n", mdma_error);
             Error_Handler();
         }
     }
@@ -133,7 +133,7 @@ static inline void mdma_process_irq(Display_Tx_Cplt_Status_t status) {
     xTaskNotifyFromISR(caller, status, eSetValueWithOverwrite, &woken);
     portYIELD_FROM_ISR(woken);
 }
-static void mdma_repeat_block_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
+static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
     (void)hmdma;
     mdma_busy = 0;
     COMPILER_FENCE;
@@ -152,7 +152,7 @@ void display_init(void) {
     memset(fb_1, 0, sizeof(fb_1));
 
     // register irq callbacks
-    HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_REPBLOCKCPLT_CB_ID, mdma_repeat_block_tx_cplt_callback);
+    HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_CPLT_CB_ID, mdma_tx_cplt_callback);
     HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_ERROR_CB_ID, mdma_tx_err_callback);
 }
 
@@ -282,7 +282,7 @@ void display_hw_init(void) {
     display_write_data(0x00);
     display_write_data(0x00);
     display_write_data(0x01);
-    display_write_data(0xef); // 0x01ef = SCREEN_WIDTH - 1u
+    display_write_data(0x3f); // 0x013f = SCREEN_WIDTH - 1u
 
     // Y address start/end -> sets 0..239
     display_write_cmd(DCMD_RASET);
