@@ -10,8 +10,9 @@ static uint16_t *fb;
 
 // tmp naive buffer filling
 void fill_buffer(uint16_t data) {
+    uint16_t color = (data & 1u) ? 0xf800u : 0x001fu; // red/blue alternating
     for (uint32_t i = 0; i < FB_SIZE_16BIT; ++i) {
-        fb[i] = i + data;
+        fb[i] = color;
     }
 }
 
