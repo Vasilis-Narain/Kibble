@@ -111,6 +111,7 @@ void display_task(void *params) {
 
         if (tx_cplt == DISPLAY_TX_ERR) {
             LOG("tx_cplt_error\r\n");
+            Error_Handler();
         }
 
         // here we update fb
@@ -120,6 +121,7 @@ void display_task(void *params) {
 
     vTaskDelete(NULL);
 }
+
 static inline void mdma_process_irq(Display_Tx_Cplt_Status_t status) {
     BaseType_t woken = pdFALSE;
     xTaskNotifyFromISR(display_task_handle, status, eSetValueWithOverwrite, &woken);
