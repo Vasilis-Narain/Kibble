@@ -303,7 +303,7 @@ void display_hw_init(void) {
     HAL_Delay(10);
 
     HAL_TIM_PWM_Start(pwm_handle, TIM_CHANNEL_1);
-    display_set_brightness(0.8f);
+    display_set_brightness(1.0f);
 }
 
 static inline void display_hw_reset(void) {
