@@ -1,6 +1,10 @@
 > [!WARNING]
 > This project is a work in process, everything about it may change without warning! Use at your own risk
 
+<p align="center">
+  <img src="docs/images/prototype.jpg" width="450" alt="Breadboard prototype">
+</p>
+
 ## Goal of the project
 The aim of this project is to make a simple handheld device (with controls similar to a GameBoy advance).
 It should run games that a user can easily copy into an sd card.
