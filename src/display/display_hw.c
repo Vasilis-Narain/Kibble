@@ -3,28 +3,37 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include "display.h"
+#include "display_internal.h"
 #include "display_commands.h"
 
 #include <stdint.h>
+#include <string.h>
+
+#include "FreeRTOS.h" // IWYU pragma: keep
+#include "task.h"
 
 #include "main.h"
 #include "stm32h7xx_hal.h"
 
-//#include "fmc.h"
-//#include "mdma.h"
+#include "mdma.h"
 
-//#include "mem_sections.h"
+#include "mem_sections.h"
 #include "stm32h7xx_hal_gpio.h"
 #include "stm32h7xx_hal_tim.h"
 #include "tim.h"
 
+#include "log.h"
+
 #define DISPLAY_BUS_WIDTH FMC_NORSRAM_MEM_BUS_WIDTH_8
 #define DISPLAY_FMC_BASE 0x60000000u // NE1 bank base
 #define DC_ADDR_LINE 16
-#define FB_SIZE_16BYTE (SCREEN_WIDTH * SCREEN_HEIGHT)
+#define DISPLAY_TIMEOUT_MS 100
+
+#define DISPLAY_NOTIFY_MDMA 0
+#define DISPLAY_NOTIFY_TE 1
 
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
+//NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
 #define CMD_ADDR ((volatile uint8_t *)DISPLAY_FMC_BASE)
 #define DATA_ADDR ((volatile uint8_t *)(DISPLAY_FMC_BASE + (1u << DC_ADDR_LINE)))
 #elif (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_16)
@@ -38,25 +47,134 @@
 static inline void display_write_cmd(ST7789VI_Cmd cmd);
 static inline void display_write_data(uint16_t data);
 static inline void display_hw_reset(void);
+static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma);
+static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma);
 
-//NOTE(vasilis): suppress unused warnings
-#if 0
 // private variables
+static TIM_HandleTypeDef *pwm_handle = &htim14;
+static uint32_t ccr_max;
 static MDMA_HandleTypeDef *mdma_handle = &hmdma_mdma_channel0_sw_0; // mdma handle alias
-static volatile uint32_t transfer_error_detected = 0;               // Tx Error detected flag (isr sets)
-static volatile uint32_t transfer_complete_detected = 0;            // Tx Cplt detected flag (isr sets)
+static volatile uint32_t mdma_busy = 0;
+static volatile uint32_t mdma_error = HAL_MDMA_ERROR_NONE;
 
 // Frame buffer (tx buffer)
 // NOTE(vasilis): pixel x,y is fb[y * SCREEN_WIDTH + x]
-static DMA_NOCACHE uint16_t fb[FB_SIZE_16BYTE];
+static DMA_NOCACHE uint16_t fb_0[FB_SIZE_16BIT];
+static DMA_NOCACHE uint16_t fb_1[FB_SIZE_16BIT];
+static uint16_t *fb_table[] = {fb_0, fb_1};
+static uint32_t curr_fb_index = 0;
+static TaskHandle_t caller;
 
-// tmp naive buffer filling
-static void fill_buffer(uint16_t *ptr, uint32_t len, uint16_t data) {
-    for (uint16_t i = 0; i < len; ++i) {
-        ptr[i] = i + data;
+// Sets pwm duty cycle
+static inline void display_set_pwm_duty_cycle(uint32_t value) {
+    __HAL_TIM_SET_COMPARE(pwm_handle, TIM_CHANNEL_1, value);
+}
+
+// Sets brightness. Clamps `brightness` to [0,1]
+void display_set_brightness(float brightness) {
+    uint32_t val;
+    if (brightness > 1.0f) {
+        brightness = 1.0f;
+    }
+    if (!(brightness > 0.0f)) {
+        brightness = 0.0f;
+    }
+    val = (uint32_t)(ccr_max * brightness * brightness + 0.5f);
+    display_set_pwm_duty_cycle(val);
+}
+
+typedef enum {
+    DISPLAY_TX_CPLT = 1u,
+    DISPLAY_TX_ERR = 0xFFFFFFFFu
+} Display_Tx_Cplt_Status_t;
+
+// Swaps and returns fb pointer
+uint16_t *display_ll_begin_frame(void) {
+    curr_fb_index = !curr_fb_index;
+    return fb_table[curr_fb_index];
+}
+
+// Wait for bus to be free and send the current frame buffer.
+// This waits only if game was faster than the last transfer.
+void display_ll_end_frame(void) {
+    if (caller == NULL) {
+        caller = xTaskGetCurrentTaskHandle();
+    }
+    while (mdma_busy) {
+        uint32_t status;
+        if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+            LOG("mdma timeout\r\n");
+            Error_Handler();
+        }
+        if (status == DISPLAY_TX_ERR) {
+            LOG("mdma error: %lu\r\n", mdma_error);
+            Error_Handler();
+        }
+    }
+    xTaskNotifyStateClearIndexed(NULL, DISPLAY_NOTIFY_TE);
+    if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
+        LOG("TE timeout\r\n");
+    }
+
+    // Claim bus
+    mdma_busy = 1;
+    COMPILER_FENCE;
+
+    // Init data cmd
+    display_write_cmd(DCMD_RAMWR);
+    __DSB(); // make sure DCMD_RAMWR is always before the mdma tx
+
+    // Start tx with current fb
+    if (HAL_MDMA_Start_IT(mdma_handle,
+            (uint32_t)fb_table[curr_fb_index], // mdma source address
+            (uint32_t)DATA_ADDR,               // mdma destination address
+            SCREEN_WIDTH * 2,                  // mdma block length in bytes
+            SCREEN_HEIGHT                      // mdma block count
+            ) != HAL_OK) {
+        Error_Handler();
     }
 }
-#endif
+
+static inline void mdma_process_irq(Display_Tx_Cplt_Status_t status) {
+    BaseType_t woken = pdFALSE;
+    xTaskNotifyIndexedFromISR(caller, DISPLAY_NOTIFY_MDMA, status, eSetValueWithOverwrite, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
+    (void)hmdma;
+    mdma_busy = 0;
+    COMPILER_FENCE;
+    mdma_process_irq(DISPLAY_TX_CPLT);
+}
+static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
+    mdma_error = HAL_MDMA_GetError(hmdma);
+    COMPILER_FENCE;
+    mdma_process_irq(DISPLAY_TX_ERR);
+}
+
+void te_irq_callback(void) {
+    if (caller == NULL) { // make sure everything else is set up before we consdier te.
+        return;
+    }
+    BaseType_t woken = pdFALSE;
+    xTaskNotifyIndexedFromISR(caller, DISPLAY_NOTIFY_TE, 0, eSetValueWithOverwrite, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
+void display_init(void) {
+
+    // init buffers to 0 (RAM_NOCACHE is NOLOAD)
+    memset(fb_0, 0, sizeof(fb_0));
+    memset(fb_1, 0, sizeof(fb_1));
+
+    // register irq callbacks
+    HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_CPLT_CB_ID, mdma_tx_cplt_callback);
+    HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_ERROR_CB_ID, mdma_tx_err_callback);
+}
+
+//////////////////////
+// HW INIT SEQUENCE //
+//////////////////////
 
 #define DISPLAY_MIN_RESET_DELAY_MS 120u
 #define DCMD_COLMOD_RGB_LSB 4
@@ -73,7 +191,7 @@ static void fill_buffer(uint16_t *ptr, uint32_t len, uint16_t data) {
 
 // runs  display init sequence
 // NOTE(vasilis): this function blocks -- heavily (use at init, as the name suggests)
-void display_init(void) {
+void display_hw_init(void) {
     // Hardware reset
     display_hw_reset();
 
@@ -173,14 +291,14 @@ void display_init(void) {
     // Endianness fix (NOTE(vasilis): for Prototype only as final will use 16-bit direct)
     display_write_cmd(DCMD_RAMCTRL);
     display_write_data(0x00);
-    display_write_data(0x08); // only sets the relevant bit
+    display_write_data(0xf8); // only sets the relevant bit
 
     // X address start/end -> sets 0..319
     display_write_cmd(DCMD_CASET);
     display_write_data(0x00);
     display_write_data(0x00);
-    display_write_data(0x00);
-    display_write_data(SCREEN_WIDTH - 1u);
+    display_write_data(0x01);
+    display_write_data(0x3f); // 0x013f = SCREEN_WIDTH - 1u
 
     // Y address start/end -> sets 0..239
     display_write_cmd(DCMD_RASET);
@@ -193,13 +311,15 @@ void display_init(void) {
     display_write_cmd(DCMD_DISPON);
 
     // TE pin on
-    //display_write_cmd(DCMD_TEON);
-    //display_write_data(0x00); // V-Blanking only (one pulse per frame on end)
+    display_write_cmd(DCMD_TEON);
+    display_write_data(0x00); // V-Blanking only (one pulse per frame on end)
 
+    // store ccr_max
+    ccr_max = __HAL_TIM_GET_AUTORELOAD(pwm_handle) + 1u;
     HAL_Delay(10);
 
-    HAL_TIM_PWM_Start(&htim14, TIM_CHANNEL_1);
-    __HAL_TIM_SET_COMPARE(&htim14, TIM_CHANNEL_1, 30); // value from 0 to 60
+    HAL_TIM_PWM_Start(pwm_handle, TIM_CHANNEL_1);
+    display_set_brightness(1.0f);
 }
 
 static inline void display_hw_reset(void) {

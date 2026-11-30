@@ -18,7 +18,7 @@
 #include "sd.h"
 #include "display.h"
 
-#define FS_TEST 1
+#define FS_TEST 0
 
 #if (FS_TEST == 1)
 #include "sd_fs/sd_diskio_test_hw.c"
@@ -44,13 +44,14 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
     case SD_DET_Pin:
         sd_det_irq_callback();
         break;
+    case LCD_TE_Pin:
+        te_irq_callback();
+        break;
     default: // not implemented pins
         break;
     }
 }
 
-//NOTE(vasilis): eventually the TE pin from the display will drive frame update
-//targetting 60fps
 static void frame_loop(void *pvParameters) {
     (void)pvParameters;
 
@@ -58,8 +59,8 @@ static void frame_loop(void *pvParameters) {
     sd_diskio_hw_test();
 #endif // FS_TEST
 
-    TickType_t last_wake_time = xTaskGetTickCount();
     static uint32_t frame = 0;
+    uint32_t data = 0;
     for (;;) {
         input_poll();
 
@@ -83,16 +84,19 @@ static void frame_loop(void *pvParameters) {
             log_printf("%ld %ld\r\n", (long)x, (long)y);
         }
 
-        vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(17));
+        display_begin_frame();
+        fill_buffer(++data);
+        display_end_frame();
     }
 
     vTaskDelete(NULL);
 }
 
 void app_main(void) {
-    display_init();
+    display_hw_init(); // display init sequence
     input_joystick_init();
     audio_init();
+    display_init();
 
     //NOTE(vasilis): tmp for on-device testing of Sfx system
     laser = audio_sfx_load(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);

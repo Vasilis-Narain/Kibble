@@ -3,3 +3,80 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include "display_internal.h"
+#include <stdint.h>
+
+static uint16_t *fb;
+
+#define RGB565_RED 0xF800u
+#define RGB565_GREEN 0x07E0u
+#define RGB565_BLUE 0x001Fu
+#define RGB565_CYAN 0x07FFu
+#define RGB565_MAGENTA 0xF81Fu
+#define RGB565_YELLOW 0xFFE0u
+#define RGB565_WHITE 0xFFFFu
+#define RGB565_BLACK 0x0000u
+
+static void test_rect(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint16_t c) {
+    for (uint32_t y = y0; y < y0 + h; ++y) {
+        for (uint32_t x = x0; x < x0 + w; ++x) {
+            fb[y * SCREEN_WIDTH + x] = c;
+        }
+    }
+}
+
+// Test card: bars, gradients, checkerboard, corners, border, moving bar.
+void fill_buffer(uint16_t frame) {
+    static const uint16_t bars[8] = {RGB565_RED, RGB565_GREEN, RGB565_BLUE, RGB565_CYAN,
+        RGB565_MAGENTA, RGB565_YELLOW, RGB565_WHITE, RGB565_BLACK};
+    const uint32_t W = SCREEN_WIDTH;
+    const uint32_t H = SCREEN_HEIGHT;
+
+    // colour bars (y 0..79): colour order / byte swap
+    for (uint32_t i = 0; i < 8; ++i) {
+        test_rect(i * (W / 8), 0, W / 8, 80, bars[i]);
+    }
+
+    // gradients (y 80..139): one per channel, stuck/swapped data lines
+    for (uint32_t x = 0; x < W; ++x) {
+        uint16_t r = (uint16_t)((x * 32u / W) << 11);
+        uint16_t g = (uint16_t)((x * 64u / W) << 5);
+        uint16_t b = (uint16_t)(x * 32u / W);
+        for (uint32_t y = 80; y < 100; ++y)
+            fb[y * W + x] = r;
+        for (uint32_t y = 100; y < 120; ++y)
+            fb[y * W + x] = g;
+        for (uint32_t y = 120; y < 140; ++y)
+            fb[y * W + x] = b;
+    }
+
+    // 1-pixel checkerboard (y 140..239): bus timing / signal integrity
+    for (uint32_t y = 140; y < H; ++y) {
+        for (uint32_t x = 0; x < W; ++x) {
+            fb[y * W + x] = ((x ^ y) & 1u) ? RGB565_WHITE : RGB565_BLACK;
+        }
+    }
+
+    // corner markers: orientation / mirroring
+    test_rect(0, 0, 16, 16, RGB565_RED);
+    test_rect(W - 16, 0, 16, 16, RGB565_GREEN);
+    test_rect(0, H - 16, 16, 16, RGB565_BLUE);
+    test_rect(W - 16, H - 16, 16, 16, RGB565_WHITE);
+
+    // 1-pixel border: window offset / off-by-one
+    test_rect(0, 0, W, 1, RGB565_WHITE);
+    test_rect(0, H - 1, W, 1, RGB565_WHITE);
+    test_rect(0, 0, 1, H, RGB565_WHITE);
+    test_rect(W - 1, 0, 1, H, RGB565_WHITE);
+
+    // moving vertical bar: tearing / frame pacing
+    test_rect((frame * 2u) % (W - 4), 0, 4, H, RGB565_YELLOW);
+}
+
+void display_begin_frame(void) {
+    fb = display_ll_begin_frame();
+}
+
+void display_end_frame(void) {
+    display_ll_end_frame();
+}
