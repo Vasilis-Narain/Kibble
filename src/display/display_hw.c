@@ -59,7 +59,7 @@ static DMA_NOCACHE uint16_t fb[FB_SIZE_16BIT];
 
 // tmp naive buffer filling
 static void fill_buffer(uint16_t *ptr, uint32_t len, uint16_t data) {
-    for (uint16_t i = 0; i < len; ++i) {
+    for (uint32_t i = 0; i < len; ++i) {
         ptr[i] = i + data;
     }
 }
@@ -95,6 +95,17 @@ void display_task(void *params) {
     uint16_t data = 0;
 
     for (;;) {
+        *CMD_ADDR = DCMD_RAMWR;
+        COMPILER_FENCE; // make sure DCMD_RAMWR is always before the mdma tx
+        if (HAL_MDMA_Start_IT(mdma_handle,
+                (uint32_t)fb,        // mdma source qaddress
+                (uint32_t)DATA_ADDR, // mdma destination address
+                SCREEN_WIDTH * 2,    // mdma block length in bytes
+                SCREEN_HEIGHT        // mdma block count
+                ) != HAL_OK) {
+            Error_Handler();
+        }
+
         Display_Tx_Cplt_Status_t tx_cplt;
         xTaskNotifyWait(0, 0, (uint32_t *)&tx_cplt, portMAX_DELAY);
 
@@ -106,15 +117,6 @@ void display_task(void *params) {
         // here we update fb
         data++;
         fill_buffer(fb, FB_SIZE_16BIT, data);
-
-        if (HAL_MDMA_Start_IT(mdma_handle,
-                (uint32_t)fb,        // mdma source qaddress
-                (uint32_t)DATA_ADDR, // mdma destination address
-                SCREEN_WIDTH * 2,    // mdma block length in bytes
-                SCREEN_HEIGHT        // mdma block count
-                ) != HAL_OK) {
-            Error_Handler();
-        }
     }
 
     vTaskDelete(NULL);
@@ -264,7 +266,7 @@ void display_hw_init(void) {
     // Endianness fix (NOTE(vasilis): for Prototype only as final will use 16-bit direct)
     display_write_cmd(DCMD_RAMCTRL);
     display_write_data(0x00);
-    display_write_data(0x08); // only sets the relevant bit
+    display_write_data(0x11); // only sets the relevant bit
 
     // X address start/end -> sets 0..319
     display_write_cmd(DCMD_CASET);
