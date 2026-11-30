@@ -60,6 +60,7 @@ static void frame_loop(void *pvParameters) {
 
     TickType_t last_wake_time = xTaskGetTickCount();
     static uint32_t frame = 0;
+    uint32_t data = 0;
     for (;;) {
         input_poll();
 
@@ -82,6 +83,10 @@ static void frame_loop(void *pvParameters) {
             int32_t y = (int32_t)(input_get_joy_axis_movement(AXIS_Y) * 100);
             log_printf("%ld %ld\r\n", (long)x, (long)y);
         }
+
+        display_begin_frame();
+        fill_buffer(++data);
+        display_end_frame();
 
         vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(17));
     }

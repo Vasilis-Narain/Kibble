@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include "display.h"
+#include "display_internal.h"
 #include "display_commands.h"
 
 #include <stdint.h>
@@ -27,7 +27,7 @@
 #define DISPLAY_BUS_WIDTH FMC_NORSRAM_MEM_BUS_WIDTH_8
 #define DISPLAY_FMC_BASE 0x60000000u // NE1 bank base
 #define DC_ADDR_LINE 16
-#define FB_SIZE_16BIT (SCREEN_WIDTH * SCREEN_HEIGHT)
+#define DISPLAY_TIMEOUT_MS 100
 
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
 //NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
@@ -48,21 +48,19 @@ static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma);
 static void mdma_repeat_block_tx_cplt_callback(MDMA_HandleTypeDef *hmdma);
 
 // private variables
-static TaskHandle_t display_task_handle;
 static TIM_HandleTypeDef *pwm_handle = &htim14;
 static uint32_t ccr_max;
 static MDMA_HandleTypeDef *mdma_handle = &hmdma_mdma_channel0_sw_0; // mdma handle alias
+static volatile uint32_t mdma_busy = 0;
+static volatile uint32_t mdma_error = HAL_MDMA_ERROR_NONE;
 
 // Frame buffer (tx buffer)
 // NOTE(vasilis): pixel x,y is fb[y * SCREEN_WIDTH + x]
-static DMA_NOCACHE uint16_t fb[FB_SIZE_16BIT];
-
-// tmp naive buffer filling
-static void fill_buffer(uint16_t *ptr, uint32_t len, uint16_t data) {
-    for (uint32_t i = 0; i < len; ++i) {
-        ptr[i] = i + data;
-    }
-}
+static DMA_NOCACHE uint16_t fb_0[FB_SIZE_16BIT];
+static DMA_NOCACHE uint16_t fb_1[FB_SIZE_16BIT];
+static uint16_t *fb_table[] = {fb_0, fb_1};
+static uint32_t curr_fb_index = 0;
+static TaskHandle_t caller;
 
 // Sets pwm duty cycle
 static inline void display_set_pwm_duty_cycle(uint32_t value) {
@@ -87,64 +85,75 @@ typedef enum {
     DISPLAY_TX_ERR = 0xFFFFFFFFu
 } Display_Tx_Cplt_Status_t;
 
-void display_task(void *params) {
-    (void)params;
+// Swaps and returns fb pointer
+uint16_t *display_ll_begin_frame(void) {
+    curr_fb_index = !curr_fb_index;
+    return fb_table[curr_fb_index];
+}
 
-    // init buffer to 0 (RAM_NOCACHE is NOLOAD)
-    memset(fb, 0, sizeof(fb));
-    uint16_t data = 0;
-
-    for (;;) {
-        *CMD_ADDR = DCMD_RAMWR;
-        __DSB(); // make sure DCMD_RAMWR is always before the mdma tx
-        if (HAL_MDMA_Start_IT(mdma_handle,
-                (uint32_t)fb,        // mdma source qaddress
-                (uint32_t)DATA_ADDR, // mdma destination address
-                SCREEN_WIDTH * 2,    // mdma block length in bytes
-                SCREEN_HEIGHT        // mdma block count
-                ) != HAL_OK) {
+// Wait for bus to be free and send the current frame buffer.
+// This waits only if game was faster than the last transfer.
+void display_ll_end_frame(void) {
+    if (caller == NULL) {
+        caller = xTaskGetCurrentTaskHandle();
+    }
+    while (mdma_busy) {
+        uint32_t status;
+        if (xTaskNotifyWait(0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+            LOG("mdma timeout\r\n");
             Error_Handler();
         }
-
-        Display_Tx_Cplt_Status_t tx_cplt;
-        xTaskNotifyWait(0, 0, (uint32_t *)&tx_cplt, portMAX_DELAY);
-
-        if (tx_cplt == DISPLAY_TX_ERR) {
-            LOG("tx_cplt_error\r\n");
+        if (status == DISPLAY_TX_ERR) {
+            LOG("mdma error: %ul\r\n", mdma_error);
             Error_Handler();
         }
-
-        // here we update fb
-        data++;
-        fill_buffer(fb, FB_SIZE_16BIT, data);
     }
 
-    vTaskDelete(NULL);
+    // Claim bus
+    mdma_busy = 1;
+    COMPILER_FENCE;
+
+    // Init data cmd
+    display_write_cmd(DCMD_RAMWR);
+    __DSB(); // make sure DCMD_RAMWR is always before the mdma tx
+
+    // Start tx with current fb
+    if (HAL_MDMA_Start_IT(mdma_handle,
+            (uint32_t)fb_table[curr_fb_index], // mdma source address
+            (uint32_t)DATA_ADDR,               // mdma destination address
+            SCREEN_WIDTH * 2,                  // mdma block length in bytes
+            SCREEN_HEIGHT                      // mdma block count
+            ) != HAL_OK) {
+        Error_Handler();
+    }
 }
 
 static inline void mdma_process_irq(Display_Tx_Cplt_Status_t status) {
     BaseType_t woken = pdFALSE;
-    xTaskNotifyFromISR(display_task_handle, status, eSetValueWithOverwrite, &woken);
+    xTaskNotifyFromISR(caller, status, eSetValueWithOverwrite, &woken);
     portYIELD_FROM_ISR(woken);
 }
 static void mdma_repeat_block_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
     (void)hmdma;
+    mdma_busy = 0;
+    COMPILER_FENCE;
     mdma_process_irq(DISPLAY_TX_CPLT);
 }
 static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
-    (void)hmdma;
+    mdma_error = HAL_MDMA_GetError(hmdma);
+    COMPILER_FENCE;
     mdma_process_irq(DISPLAY_TX_ERR);
 }
 
 void display_init(void) {
 
+    // init buffers to 0 (RAM_NOCACHE is NOLOAD)
+    memset(fb_0, 0, sizeof(fb_0));
+    memset(fb_1, 0, sizeof(fb_1));
+
     // register irq callbacks
     HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_REPBLOCKCPLT_CB_ID, mdma_repeat_block_tx_cplt_callback);
     HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_ERROR_CB_ID, mdma_tx_err_callback);
-
-    if (xTaskCreate(display_task, "display_task", 512, NULL, 5, &display_task_handle) != pdPASS) {
-        Error_Handler();
-    }
 }
 
 //////////////////////
