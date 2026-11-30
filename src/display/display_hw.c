@@ -136,7 +136,6 @@ static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
 }
 
 void display_init(void) {
-    display_hw_init(); // display init sequence
 
     // register irq callbacks
     HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_REPBLOCKCPLT_CB_ID, mdma_repeat_block_tx_cplt_callback);
