@@ -96,7 +96,7 @@ void display_task(void *params) {
 
     for (;;) {
         *CMD_ADDR = DCMD_RAMWR;
-        COMPILER_FENCE; // make sure DCMD_RAMWR is always before the mdma tx
+        __DSB(); // make sure DCMD_RAMWR is always before the mdma tx
         if (HAL_MDMA_Start_IT(mdma_handle,
                 (uint32_t)fb,        // mdma source qaddress
                 (uint32_t)DATA_ADDR, // mdma destination address
@@ -272,8 +272,8 @@ void display_hw_init(void) {
     display_write_cmd(DCMD_CASET);
     display_write_data(0x00);
     display_write_data(0x00);
-    display_write_data(0x00);
-    display_write_data(SCREEN_WIDTH - 1u);
+    display_write_data(0x01);
+    display_write_data(0xef); // 0x01ef = SCREEN_WIDTH - 1u
 
     // Y address start/end -> sets 0..239
     display_write_cmd(DCMD_RASET);
