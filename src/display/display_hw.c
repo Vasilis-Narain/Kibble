@@ -66,7 +66,6 @@ static void fill_buffer(uint16_t *ptr, uint32_t len, uint16_t data) {
 
 // Sets pwm duty cycle
 static inline void display_set_pwm_duty_cycle(uint32_t value) {
-    HAL_TIM_PWM_Start(pwm_handle, TIM_CHANNEL_1);
     __HAL_TIM_SET_COMPARE(pwm_handle, TIM_CHANNEL_1, value);
 }
 
@@ -95,15 +94,6 @@ void display_task(void *params) {
     memset(fb, 0, sizeof(fb));
     uint16_t data = 0;
 
-    if (HAL_MDMA_Start_IT(mdma_handle,
-            (uint32_t)fb,        // mdma source qaddress
-            (uint32_t)DATA_ADDR, // mdma destination address
-            SCREEN_WIDTH * 2,    // mdma block length in bytes
-            SCREEN_HEIGHT        // mdma block count
-            ) != HAL_OK) {
-        Error_Handler();
-    }
-
     for (;;) {
         Display_Tx_Cplt_Status_t tx_cplt;
         xTaskNotifyWait(0, 0, (uint32_t *)&tx_cplt, portMAX_DELAY);
@@ -115,7 +105,16 @@ void display_task(void *params) {
 
         // here we update fb
         data++;
-        fill_buffer(fb, sizeof(fb), data);
+        fill_buffer(fb, FB_SIZE_16BIT, data);
+
+        if (HAL_MDMA_Start_IT(mdma_handle,
+                (uint32_t)fb,        // mdma source qaddress
+                (uint32_t)DATA_ADDR, // mdma destination address
+                SCREEN_WIDTH * 2,    // mdma block length in bytes
+                SCREEN_HEIGHT        // mdma block count
+                ) != HAL_OK) {
+            Error_Handler();
+        }
     }
 
     vTaskDelete(NULL);
@@ -292,6 +291,7 @@ void display_hw_init(void) {
     ccr_max = __HAL_TIM_GET_AUTORELOAD(pwm_handle) + 1u;
     HAL_Delay(10);
 
+    HAL_TIM_PWM_Start(pwm_handle, TIM_CHANNEL_1);
     display_set_brightness(0.8f);
 }
 
