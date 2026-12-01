@@ -60,6 +60,9 @@ static VoiceHandle audio_voice_alloc(uint32_t first, uint32_t last) {
     return AUDIO_VOICE_INVALID;
 }
 
+// TODO(vasilis): i don't like how we're only stealing from the oldest
+// instance of the provided sfx. Maybe it would be better to steal from the oldest in general?
+// Perhaps only as a fallback.
 VoiceHandle audio_voice_sfx_alloc(Sfx sfx, const SfxDesc *desc) {
     uint32_t count = 0;
     uint32_t max_pos_index = AUDIO_VOICE_INVALID;
