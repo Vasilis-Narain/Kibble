@@ -23,6 +23,7 @@
 #include "stm32h7xx_hal.h"
 
 #include "mdma.h"
+#include "dma2d.h"
 
 #include "mem_sections.h"
 #include "stm32h7xx_hal_gpio.h"
@@ -58,6 +59,7 @@ static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma);
 static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma);
 
 // private variables
+static DMA2D_HandleTypeDef *dma2d_handle = &hdma2d;
 static TIM_HandleTypeDef *pwm_handle = &htim14;
 static uint32_t ccr_max;
 static MDMA_HandleTypeDef *mdma_handle = &hmdma_mdma_channel0_sw_0; // mdma handle alias
@@ -168,15 +170,28 @@ void te_irq_callback(void) {
     portYIELD_FROM_ISR(woken);
 }
 
+// TODO(vasilis): the callbacks
+void dma2d_tx_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
+    (void)hdma2d;
+}
+
+void dma2d_tx_err_callback(DMA2D_HandleTypeDef *hdma2d) {
+    (void)hdma2d;
+}
+
 void display_init(void) {
 
     // init buffers to 0 (RAM_NOCACHE is NOLOAD)
     memset(fb_0, 0, sizeof(fb_0));
     memset(fb_1, 0, sizeof(fb_1));
 
-    // register irq callbacks
+    // register mdma irq callbacks
     HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_CPLT_CB_ID, mdma_tx_cplt_callback);
     HAL_MDMA_RegisterCallback(mdma_handle, HAL_MDMA_XFER_ERROR_CB_ID, mdma_tx_err_callback);
+
+    // register dma2d irq callbacks
+    dma2d_handle->XferCpltCallback = dma2d_tx_cplt_callback;
+    dma2d_handle->XferErrorCallback = dma2d_tx_err_callback;
 }
 
 //////////////////////
