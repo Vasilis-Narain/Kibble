@@ -171,11 +171,11 @@ void te_irq_callback(void) {
 }
 
 // TODO(vasilis): the callbacks
-void dma2d_tx_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
+static void dma2d_tx_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
     (void)hdma2d;
 }
 
-void dma2d_tx_err_callback(DMA2D_HandleTypeDef *hdma2d) {
+static void dma2d_tx_err_callback(DMA2D_HandleTypeDef *hdma2d) {
     (void)hdma2d;
 }
 
