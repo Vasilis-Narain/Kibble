@@ -9,6 +9,9 @@
 
 #include "display.h"
 
+#define FB_SIZE_16BIT (SCREEN_WIDTH * SCREEN_HEIGHT)
+
+void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color);
 uint16_t *display_ll_begin_frame(void);
 void display_ll_end_frame(void);
 

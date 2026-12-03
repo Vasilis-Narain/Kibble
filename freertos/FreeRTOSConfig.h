@@ -73,6 +73,6 @@ extern uint32_t SystemCoreClock; /* kept up to date by the HAL (system_stm32h7xx
 #define INCLUDE_xTaskGetSchedulerState 1
 #define INCLUDE_uxTaskGetStackHighWaterMark 1
 
-#define configTASK_NOTIFICATION_ARRAY_ENTRIES 2
+#define configTASK_NOTIFICATION_ARRAY_ENTRIES 3
 
 #endif /* FREERTOS_CONFIG_H */

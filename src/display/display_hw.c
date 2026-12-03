@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <assert.h>
 
 #include "FreeRTOS.h" // IWYU pragma: keep
 #include "task.h"
@@ -39,6 +40,7 @@
 
 #define DISPLAY_NOTIFY_MDMA 0
 #define DISPLAY_NOTIFY_TE 1
+#define DISPLAY_NOTIFY_DMA2D 2
 
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
 //NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
@@ -57,14 +59,18 @@ static inline void display_write_data(uint16_t data);
 static inline void display_hw_reset(void);
 static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma);
 static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma);
+static void display_dma2d_wait_idle(void);
 
 // private variables
 static DMA2D_HandleTypeDef *dma2d_handle = &hdma2d;
 static TIM_HandleTypeDef *pwm_handle = &htim14;
-static uint32_t ccr_max;
 static MDMA_HandleTypeDef *mdma_handle = &hmdma_mdma_channel0_sw_0; // mdma handle alias
+
+static uint32_t ccr_max;
 static volatile uint32_t mdma_busy = 0;
 static volatile uint32_t mdma_error = HAL_MDMA_ERROR_NONE;
+static volatile uint32_t dma2d_busy = 0;
+static volatile uint32_t dma2d_error = HAL_DMA2D_ERROR_NONE;
 
 // Frame buffer (tx buffer)
 // NOTE(vasilis): pixel x,y is fb[y * SCREEN_WIDTH + x]
@@ -93,33 +99,87 @@ void display_set_brightness(float brightness) {
 }
 
 typedef enum {
-    DISPLAY_TX_CPLT = 1u,
-    DISPLAY_TX_ERR = 0xFFFFFFFFu
-} Display_Tx_Cplt_Status_t;
+    DISPLAY_ERROR_NONE = 0u,
+    DISPLAY_ERROR_MDMA = (1u << 1),
+    DISPLAY_ERROR_DMA2D = (1u << 2),
+} DISPLAY_ERROR_CODE;
 
 // Swaps and returns fb pointer
 uint16_t *display_ll_begin_frame(void) {
+    if (caller == NULL) {
+        caller = xTaskGetCurrentTaskHandle();
+    }
     curr_fb_index = !curr_fb_index;
     return fb_table[curr_fb_index];
+}
+
+void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {
+    assert(w > 0); // at least one pixel
+    assert(h > 0);
+    assert(x < SCREEN_WIDTH);
+    assert(y < SCREEN_HEIGHT);
+    assert(w <= SCREEN_WIDTH - x);
+    assert(h <= SCREEN_HEIGHT - y);
+
+    display_dma2d_wait_idle();
+    dma2d_busy = 1;
+
+    // Sets color to blit
+    DMA2D->OCOLR = color;
+
+    // Sets address to blit to
+    DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + y * SCREEN_WIDTH + x);
+
+    // Sets output offset (how many pixels to skip to reach next line's write addr)
+    // NOTE(vasilis): why?
+    // say our fb: [pixels to skip 1][w][pixels to skip 2]
+    // hence, pixels to skip 1 + pixels to skip 2 = SCREEN_WIDTH - w
+    DMA2D->OOR = SCREEN_WIDTH - w;
+
+    // Sets number of lines
+    DMA2D->NLR = (w << DMA2D_NLR_PL_Pos) | h;
+
+    __DSB(); // ensure all previous writes are done
+
+    // Sets config flags and starts
+    DMA2D->CR = DMA2D_R2M | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_START;
+}
+
+static void display_dma2d_wait_idle(void) {
+    while (dma2d_busy) {
+        uint32_t status;
+        if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_DMA2D, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+            LOG("dma2d timeout\r\n");
+            Error_Handler();
+        }
+        if (status != DISPLAY_ERROR_NONE) {
+            LOG("dma2d error: %lu\r\n", dma2d_error);
+            Error_Handler();
+        }
+    }
 }
 
 // Wait for bus to be free and send the current frame buffer.
 // This waits only if game was faster than the last transfer.
 void display_ll_end_frame(void) {
     if (caller == NULL) {
-        caller = xTaskGetCurrentTaskHandle();
+        LOG("must call begin frame before end frame\r\n");
+        return;
     }
+    display_dma2d_wait_idle();
+
     while (mdma_busy) {
         uint32_t status;
         if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
             LOG("mdma timeout\r\n");
             Error_Handler();
         }
-        if (status == DISPLAY_TX_ERR) {
+        if (status != DISPLAY_ERROR_NONE) {
             LOG("mdma error: %lu\r\n", mdma_error);
             Error_Handler();
         }
     }
+
     xTaskNotifyStateClearIndexed(NULL, DISPLAY_NOTIFY_TE);
     if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
         LOG("TE timeout\r\n");
@@ -144,39 +204,39 @@ void display_ll_end_frame(void) {
     }
 }
 
-static inline void mdma_process_irq(Display_Tx_Cplt_Status_t status) {
-    BaseType_t woken = pdFALSE;
-    xTaskNotifyIndexedFromISR(caller, DISPLAY_NOTIFY_MDMA, status, eSetValueWithOverwrite, &woken);
-    portYIELD_FROM_ISR(woken);
-}
-static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
-    (void)hmdma;
-    mdma_busy = 0;
-    COMPILER_FENCE;
-    mdma_process_irq(DISPLAY_TX_CPLT);
-}
-static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
-    mdma_error = HAL_MDMA_GetError(hmdma);
-    COMPILER_FENCE;
-    mdma_process_irq(DISPLAY_TX_ERR);
-}
-
-void te_irq_callback(void) {
-    if (caller == NULL) { // make sure everything else is set up before we consdier te.
+static inline void display_process_irq(uint32_t notify_index, DISPLAY_ERROR_CODE status) {
+    if (caller == NULL) { // make sure everything else is set up before we consider display irq's
         return;
     }
     BaseType_t woken = pdFALSE;
-    xTaskNotifyIndexedFromISR(caller, DISPLAY_NOTIFY_TE, 0, eSetValueWithOverwrite, &woken);
+    xTaskNotifyIndexedFromISR(caller, notify_index, status, eSetValueWithOverwrite, &woken);
     portYIELD_FROM_ISR(woken);
 }
 
-// TODO(vasilis): the callbacks
+static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
+    (void)hmdma;
+    mdma_busy = 0;
+    display_process_irq(DISPLAY_NOTIFY_MDMA, DISPLAY_ERROR_NONE);
+}
+
+static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
+    mdma_error = HAL_MDMA_GetError(hmdma);
+    display_process_irq(DISPLAY_NOTIFY_MDMA, DISPLAY_ERROR_MDMA);
+}
+
+void te_irq_callback(void) { // not static cause this must be seen by the GPIO irq dispatcher
+    display_process_irq(DISPLAY_NOTIFY_TE, DISPLAY_ERROR_NONE);
+}
+
 static void dma2d_tx_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
     (void)hdma2d;
+    dma2d_busy = 0;
+    display_process_irq(DISPLAY_NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
 }
 
 static void dma2d_tx_err_callback(DMA2D_HandleTypeDef *hdma2d) {
-    (void)hdma2d;
+    dma2d_error = HAL_DMA2D_GetError(hdma2d);
+    display_process_irq(DISPLAY_NOTIFY_DMA2D, DISPLAY_ERROR_DMA2D);
 }
 
 void display_init(void) {

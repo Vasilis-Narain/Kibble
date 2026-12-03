@@ -18,11 +18,7 @@ static uint16_t *fb;
 #define RGB565_BLACK 0x0000u
 
 static void test_rect(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint16_t c) {
-    for (uint32_t y = y0; y < y0 + h; ++y) {
-        for (uint32_t x = x0; x < x0 + w; ++x) {
-            fb[y * SCREEN_WIDTH + x] = c;
-        }
-    }
+    display_dma2d_ll_fill_rec(x0, y0, w, h, c);
 }
 
 // Test card: bars, gradients, checkerboard, corners, border, moving bar.
