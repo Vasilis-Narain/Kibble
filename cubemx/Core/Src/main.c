@@ -20,6 +20,7 @@
 #include "main.h"
 #include "adc.h"
 #include "dma.h"
+#include "dma2d.h"
 #include "mdma.h"
 #include "sai.h"
 #include "sdmmc.h"
@@ -115,6 +116,7 @@ int main(void)
   MX_SAI1_Init();
   MX_ADC1_Init();
   MX_SDMMC1_SD_Init();
+  MX_DMA2D_Init();
   /* USER CODE BEGIN 2 */
 
   /* USER CODE END 2 */

@@ -10,7 +10,6 @@
 
 #define SCREEN_WIDTH 320u
 #define SCREEN_HEIGHT 240u
-#define FB_SIZE_16BIT (SCREEN_WIDTH * SCREEN_HEIGHT)
 
 // display.c
 void fill_buffer(uint16_t data);

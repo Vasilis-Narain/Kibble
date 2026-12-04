@@ -51,6 +51,9 @@ if(CMAKE_CROSSCOMPILING)
         # App entry point
         src/app.c
 
+        # Custom assert
+        src/assert_hw.c
+
         # Log system
         src/log/log.c
 
