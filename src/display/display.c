@@ -39,17 +39,17 @@ void fill_buffer(uint16_t frame) {
         uint16_t g = (uint16_t)((x * 64u / W) << 5);
         uint16_t b = (uint16_t)(x * 32u / W);
         for (uint32_t y = 80; y < 100; ++y)
-            fb[y * W + x] = r;
+            fb[display_ll_fb_index_from_xy(x, y)] = r;
         for (uint32_t y = 100; y < 120; ++y)
-            fb[y * W + x] = g;
+            fb[display_ll_fb_index_from_xy(x, y)] = g;
         for (uint32_t y = 120; y < 140; ++y)
-            fb[y * W + x] = b;
+            fb[display_ll_fb_index_from_xy(x, y)] = b;
     }
 
     // 1-pixel checkerboard (y 140..239): bus timing / signal integrity
     for (uint32_t y = 140; y < H; ++y) {
         for (uint32_t x = 0; x < W; ++x) {
-            fb[y * W + x] = ((x ^ y) & 1u) ? RGB565_WHITE : RGB565_BLACK;
+            fb[display_ll_fb_index_from_xy(x, y)] = ((x ^ y) & 1u) ? RGB565_WHITE : RGB565_BLACK;
         }
     }
 
