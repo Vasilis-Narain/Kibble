@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-/* Notes about asset pipeline plan (should also work for audio)
-* Build stage: compress with LZ4 (SD stores blobs in a project defined folder)
-* Load time: read compressed blob from SD -> LZ4 decompress into RAM buffer (probably in a Texture2D style struct) -> clean cache
-* Draw time: DMA2D blit into frame buffer -> MDMA sends to display
-*/
+/*
+ * Notes about asset pipeline plan (should also work for audio)
+ * Build stage: compress with LZ4 (SD stores blobs in a project defined folder)
+ * Load time: read compressed blob from SD -> LZ4 decompress into RAM buffer (probably in a Texture2D style struct) -> clean cache
+ * Draw time: DMA2D blit into frame buffer -> MDMA sends to display
+ */
 
 #include "display_internal.h"
 #include "display_commands.h"
@@ -43,7 +44,7 @@
 #define DISPLAY_NOTIFY_DMA2D 2
 
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
-//NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
+// NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
 #define CMD_ADDR ((volatile uint8_t *)DISPLAY_FMC_BASE)
 #define DATA_ADDR ((volatile uint8_t *)(DISPLAY_FMC_BASE + (1u << DC_ADDR_LINE)))
 #elif (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_16)
