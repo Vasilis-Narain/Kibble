@@ -114,6 +114,12 @@ uint16_t *display_ll_begin_frame(void) {
     return fb_table[curr_fb_index];
 }
 
+uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y) {
+    assert(x < SCREEN_WIDTH);
+    assert(y < SCREEN_HEIGHT);
+    return x * SCREEN_HEIGHT + y;
+}
+
 void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {
     assert(w > 0); // at least one pixel
     assert(h > 0);
@@ -129,16 +135,17 @@ void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, u
     DMA2D->OCOLR = color;
 
     // Sets address to blit to
-    DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + y * SCREEN_WIDTH + x);
+    uint32_t fb_index = display_ll_fb_index_from_xy(x, y);
+    DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
 
     // Sets output offset (how many pixels to skip to reach next line's write addr)
     // NOTE(vasilis): why?
     // say our fb: [pixels to skip 1][w][pixels to skip 2]
     // hence, pixels to skip 1 + pixels to skip 2 = SCREEN_WIDTH - w
-    DMA2D->OOR = SCREEN_WIDTH - w;
+    DMA2D->OOR = SCREEN_HEIGHT - h;
 
     // Sets number of lines
-    DMA2D->NLR = (w << DMA2D_NLR_PL_Pos) | h;
+    DMA2D->NLR = (h << DMA2D_NLR_PL_Pos) | w;
 
     __DSB(); // ensure all previous writes are done
 
@@ -284,7 +291,7 @@ void display_hw_init(void) {
 
     // Display orientation -> transpose + flip (for landscape)
     display_write_cmd(DCMD_MADCTL);
-    display_write_data(DCMD_MADCTL_MV_BITS | DCMD_MADCTL_MX_BITS);
+    display_write_data(DCMD_MADCTL_MX_BITS);
 
     // Pixel format -> RGB565
     display_write_cmd(DCMD_COLMOD);
@@ -381,14 +388,14 @@ void display_hw_init(void) {
     display_write_data(0x00);
     display_write_data(0x00);
     display_write_data(0x01);
-    display_write_data(0x3f); // 0x013f = SCREEN_WIDTH - 1u
+    display_write_data(SCREEN_HEIGHT - 1u);
 
     // Y address start/end -> sets 0..239
     display_write_cmd(DCMD_RASET);
     display_write_data(0x00);
     display_write_data(0x00);
-    display_write_data(0x00);
-    display_write_data(SCREEN_HEIGHT - 1u);
+    display_write_data(0x01);
+    display_write_data(0x3f);
 
     // Display on
     display_write_cmd(DCMD_DISPON);
