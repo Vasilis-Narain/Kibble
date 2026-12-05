@@ -81,14 +81,14 @@ static void frame_loop(void *pvParameters) {
 
         int32_t x = (int32_t)(input_get_joy_axis_movement(AXIS_X) * 100);
         int32_t y = (int32_t)(input_get_joy_axis_movement(AXIS_Y) * 100);
-        if (x > 0) {
+        if (x > 5) {
             x_text++;
-        } else if (x < 0) {
+        } else if (x < -5) {
             x_text--;
         }
-        if (y > 0) {
+        if (y > 5) {
             y_text--;
-        } else if (y < 0) {
+        } else if (y < -5) {
             y_text++;
         }
         if (x_text >= 320) x_text = 319;
