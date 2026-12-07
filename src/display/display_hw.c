@@ -11,6 +11,7 @@
  * Draw time: DMA2D blit into frame buffer -> MDMA sends to display
  */
 
+#include "display.h"
 #include "display_internal.h"
 #include "display_commands.h"
 
@@ -75,7 +76,7 @@ static volatile uint32_t dma2d_busy = 0;
 static volatile uint32_t dma2d_error = HAL_DMA2D_ERROR_NONE;
 
 // Frame buffer (tx buffer)
-// NOTE(vasilis): pixel x,y is fb[y * SCREEN_WIDTH + x]
+// NOTE(vasilis): pixel x,y is fb[x * SCREEN_WIDTH + y]
 static DMA_NOCACHE uint16_t fb_0[FB_SIZE_16BIT];
 static DMA_NOCACHE uint16_t fb_1[FB_SIZE_16BIT];
 static uint16_t *fb_table[] = {fb_0, fb_1};
@@ -172,6 +173,42 @@ void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, 
     gonext:
         c = *(++str);
     }
+}
+
+// Draws an arbitrary RGB565 buffer representing a rectangular image
+// onto the framebuffer at fb pos (x, y)
+void display_dma2d_ll_blend_buffer(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t *buff) {
+    assert(w > 0); // at least one pixel
+    assert(h > 0);
+    assert(x < SCREEN_WIDTH);
+    assert(y < SCREEN_HEIGHT);
+    assert(w <= SCREEN_WIDTH - x);
+    assert(h <= SCREEN_HEIGHT - y);
+
+    // claim dma2d
+    display_dma2d_wait_idle();
+    dma2d_busy = 1;
+    DMA2D->FGPFCCR = COLOR_MODE_RGB565;
+    DMA2D->BGPFCCR = COLOR_MODE_RGB565;
+
+    // Set bg address and dest address
+    uint32_t fb_index = display_ll_fb_index_from_xy(x, y);
+    DMA2D->BGMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
+    DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
+
+    // set fg address (input)
+    DMA2D->FGMAR = (uint32_t)buff;
+
+    // strides
+    DMA2D->FGOR = 0;
+    DMA2D->BGOR = SCREEN_HEIGHT - h;
+    DMA2D->OOR = SCREEN_HEIGHT - h;
+
+    DMA2D->NLR = (h << DMA2D_NLR_PL_Pos) | w;
+
+    __DSB();
+
+    DMA2D->CR = DMA2D_M2M_BLEND | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_START;
 }
 
 void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {
