@@ -2,7 +2,7 @@ version = 1
 
 # Own project files without an SPDX header
 [[annotations]]
-path = ["*.md", "CMakeLists.txt", "CMakePresets.json", "Dockerfile", ".dockerignore",
+path = ["*.md","utils/*.png", "utils/*.jpg", "CMakeLists.txt", "CMakePresets.json", "Dockerfile", ".dockerignore",
         ".gitignore",".gitattributes", "**/.clangd", "**/.clang-format", ".github/**", "tests/CMakeLists.txt",
         "schematics/**", "bom/**", "docs/images/**", "cubemx/cubemx_project.ioc", "cubemx/.mxproject"]
 SPDX-FileCopyrightText = "2026 Vasilis Narain"
