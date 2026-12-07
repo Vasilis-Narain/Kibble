@@ -28,7 +28,7 @@ typedef struct {
 } CHUNK_RIFF_t;
 
 typedef struct {
-    uint8_t chunkID[ID_SIZE]; //eg: fmt, data
+    uint8_t chunkID[ID_SIZE]; // eg: fmt, data
     uint32_t chunkSize;       // size of current chunk
 } CHUNK_info_t;
 
@@ -49,7 +49,7 @@ typedef struct {
 
 typedef enum {
     FMT_PCM = 0x0001,
-    //FMT_IMA_ADPCM = 0x0011,
+    // FMT_IMA_ADPCM = 0x0011,
 } VALID_FMT_TAG;
 
 static bool parse_header(FILE *restrict file_stream, WAV_HEADER_t *wav_header);
@@ -179,11 +179,10 @@ static bool generate_header_file(const char *file_name, uint32_t file_name_len, 
     fprintf(write_stream, "#define %sBITS_PER_SAMPLE %uu\n", header_def, bits);
     fprintf(write_stream, "\nstatic const %sint%u_t %s[] = {\n    ", (bits == 8) ? "u" : "", bits, array_name);
 
-    //make sure pointer at the start of data
+    // make sure pointer at the start of data
     if (fseek(file_stream, wav_header->data_start_pos, SEEK_SET) != 0) {
         printf("generate_header_file: something went horribly wrong..\r\n");
-        fclose(write_stream);
-        return false;
+        goto badexit;
     }
 
     uint32_t loop_end = wav_header->data_chunk_info.chunkSize / (bits / 8);
@@ -192,22 +191,19 @@ static bool generate_header_file(const char *file_name, uint32_t file_name_len, 
             uint8_t byte;
             if (fread(&byte, 1, sizeof(byte), file_stream) != sizeof(byte)) {
                 printf("generate_header_file: something went horribly wrong..\r\n");
-                fclose(write_stream);
-                return false;
+                goto badexit;
             }
             fprintf(write_stream, "%u, ", byte);
         } else if (bits == 16) {
             int16_t num;
             if (fread(&num, 1, sizeof(num), file_stream) != sizeof(num)) {
                 printf("generate_header_file: something went horribly wrong..\r\n");
-                fclose(write_stream);
-                return false;
+                goto badexit;
             }
             fprintf(write_stream, "%i, ", num);
         } else {
             printf("\r\ngenerate_header_file: unsupported bits_per_sample value of %u\n", bits);
-            fclose(write_stream);
-            return false;
+            goto badexit;
         }
         if (i == loop_end - 1) {
             fprintf(write_stream, "\n};");
@@ -223,6 +219,10 @@ static bool generate_header_file(const char *file_name, uint32_t file_name_len, 
     fprintf(write_stream, "\n#endif /* %sH */\n", header_def);
     fclose(write_stream);
     return true;
+
+badexit:
+    fclose(write_stream);
+    return false;
 }
 
 static bool parse_header(FILE *restrict file_stream, WAV_HEADER_t *header) {
@@ -282,7 +282,7 @@ static bool parse_header(FILE *restrict file_stream, WAV_HEADER_t *header) {
                 return false;
             }
             // skip whatever's left (size - 16)
-            skip -= 16; //skip guaranteed >= 16 from above check
+            skip -= 16; // skip guaranteed >= 16 from above check
             fmt_found = true;
         }
         if (check_id(out_data_info->chunkID, "data")) {

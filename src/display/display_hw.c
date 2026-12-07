@@ -19,6 +19,7 @@
 #include <assert.h>
 
 #include "FreeRTOS.h" // IWYU pragma: keep
+#include "stm32h7a3xxq.h"
 #include "task.h"
 
 #include "main.h"
@@ -118,6 +119,59 @@ uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y) {
     assert(x < SCREEN_WIDTH);
     assert(y < SCREEN_HEIGHT);
     return x * SCREEN_HEIGHT + y;
+}
+
+#define COLOR_MODE_A8 0x09
+#define COLOR_MODE_RGB565 0x02
+
+void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, const char *str, uint16_t color) { // null terminated
+    uint32_t cursor_x = x;
+    uint32_t cursor_y = y;
+
+    char c = *str;
+    while (c != '\0') {
+        if (c == '\n') {
+            cursor_x = x;
+            cursor_y += font->line_height;
+            goto gonext;
+        }
+
+        const Display_Glyph_t *glyph = &font->glyphs[c - 32];
+
+        if (glyph->width > 0 && glyph->height > 0) { // not a space
+            uint32_t dest_x = cursor_x + glyph->x_offset;
+            uint32_t dest_y = cursor_y + glyph->y_offset;
+
+            display_dma2d_wait_idle();
+            dma2d_busy = 1;
+            DMA2D->FGPFCCR = COLOR_MODE_A8;
+            DMA2D->BGPFCCR = COLOR_MODE_RGB565;
+            DMA2D->FGCOLR = color;
+
+            // Set foreground (source) address
+            DMA2D->FGMAR = (uint32_t)(&font->bitmaps[glyph->bitmap_offset]);
+
+            // Set bg address and dest address
+            uint32_t fb_index = display_ll_fb_index_from_xy(dest_x, dest_y);
+            DMA2D->BGMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
+            DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
+
+            // How many pixels to skip per line
+            DMA2D->FGOR = 0;
+            DMA2D->BGOR = SCREEN_HEIGHT - glyph->height;
+            DMA2D->OOR = SCREEN_HEIGHT - glyph->height;
+
+            DMA2D->NLR = (glyph->height << DMA2D_NLR_PL_Pos) | glyph->width;
+
+            __DSB();
+
+            // Sets config flags and starts
+            DMA2D->CR = DMA2D_M2M_BLEND | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_START;
+        }
+        cursor_x += glyph->x_advance;
+    gonext:
+        c = *(++str);
+    }
 }
 
 void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {

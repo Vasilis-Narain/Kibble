@@ -16,7 +16,8 @@
 #include "audio.h"
 #include "log.h"
 #include "sd.h"
-#include "display.h"
+#include "display_internal.h"
+#include "FiraCodeNerdFont_Reg.h"
 
 #define FS_TEST 0
 
@@ -24,7 +25,7 @@
 #include "sd_fs/sd_diskio_test_hw.c"
 #endif // FS_TEST
 
-//NOTE(vasilis): tmp for on-device testing of Sfx system
+// NOTE(vasilis): tmp for on-device testing of Sfx system
 #include "laser_shoot.h"
 static Sfx laser;
 
@@ -61,31 +62,48 @@ static void frame_loop(void *pvParameters) {
 
     static uint32_t frame = 0;
     uint32_t data = 0;
+    uint32_t x_text = 10;
+    uint32_t y_text = 20;
     for (;;) {
         input_poll();
 
         if (input_is_key_pressed(INPUT_A)) {
             log_printf("Input A is pressed\r\n");
 
-            //NOTE(vasilis): tmp for on-device testing of Sfx system
+            // NOTE(vasilis): tmp for on-device testing of Sfx system
             audio_play_sfx(laser);
         }
         if (input_is_key_pressed(INPUT_JOY_SEL)) {
             log_printf("Input JOY_SEL is pressed\r\n");
 
-            //NOTE(vasilis): tmp for on-device testing of Sfx system
+            // NOTE(vasilis): tmp for on-device testing of Sfx system
             audio_play_sfx(laser);
         }
 
+        int32_t x = (int32_t)(input_get_joy_axis_movement(AXIS_X) * 100);
+        int32_t y = (int32_t)(input_get_joy_axis_movement(AXIS_Y) * 100);
+        if (x > 5) {
+            x_text++;
+        } else if (x < -5) {
+            x_text--;
+        }
+        if (y > 5) {
+            y_text--;
+        } else if (y < -5) {
+            y_text++;
+        }
+        if (x_text >= 320) x_text = 319;
+        if (y_text >= 240) y_text = 239;
+
         if (++frame % 30 == 0) {
             HAL_GPIO_TogglePin(PWR_LED_GPIO_Port, PWR_LED_Pin);
-            int32_t x = (int32_t)(input_get_joy_axis_movement(AXIS_X) * 100);
-            int32_t y = (int32_t)(input_get_joy_axis_movement(AXIS_Y) * 100);
             log_printf("%ld %ld\r\n", (long)x, (long)y);
         }
 
         display_begin_frame();
+        // Some text
         fill_buffer(++data);
+        display_ll_draw_string(&FiraCodeNerdFont_Reg, x_text, y_text, "Hello, world!", 0x0u);
         display_end_frame();
     }
 
@@ -98,7 +116,7 @@ void app_main(void) {
     audio_init();
     display_init();
 
-    //NOTE(vasilis): tmp for on-device testing of Sfx system
+    // NOTE(vasilis): tmp for on-device testing of Sfx system
     laser = audio_sfx_load(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
 
     if (log_init() == false) {

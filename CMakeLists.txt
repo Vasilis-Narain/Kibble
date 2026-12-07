@@ -84,6 +84,7 @@ if(CMAKE_CROSSCOMPILING)
         src/log
         src/sd_fs
         src/display
+        utils/
     )
 
     target_link_libraries(handheld
