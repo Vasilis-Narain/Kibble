@@ -3,9 +3,7 @@
 
 ### Current progress
 
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/be6a48e8-0392-43e0-9ed1-2eb2937b511b" width="80%" alt="Current progress demo" controls></video>
-</p>
+https://github.com/user-attachments/assets/be6a48e8-0392-43e0-9ed1-2eb2937b511b
 
 ## Goal of the project
 The aim of this project is to make a simple handheld device (with controls similar to a GameBoy advance).
