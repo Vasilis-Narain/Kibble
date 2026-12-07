@@ -18,6 +18,7 @@
 #include "sd.h"
 #include "display_internal.h"
 #include "FiraCodeNerdFont_Reg.h"
+#include "test_icon.h"
 
 #define FS_TEST 0
 
@@ -64,6 +65,7 @@ static void frame_loop(void *pvParameters) {
     uint32_t data = 0;
     uint32_t x_text = 10;
     uint32_t y_text = 20;
+    uint32_t x_icon_diff = 124; // text + 124
     for (;;) {
         input_poll();
 
@@ -104,6 +106,7 @@ static void frame_loop(void *pvParameters) {
         // Some text
         fill_buffer(++data);
         display_ll_draw_string(&FiraCodeNerdFont_Reg, x_text, y_text, "Hello, world!", 0x0u);
+        display_dma2d_ll_blend_buffer(x_text + x_icon_diff, y_text, 16, 16, test_icon);
         display_end_frame();
     }
 
