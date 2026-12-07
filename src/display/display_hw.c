@@ -34,7 +34,6 @@
 #include "tim.h"
 
 #include "log.h"
-#include "font_16.h"
 
 #define DISPLAY_BUS_WIDTH FMC_NORSRAM_MEM_BUS_WIDTH_8
 #define DISPLAY_FMC_BASE 0x60000000u // NE1 bank base
@@ -125,7 +124,7 @@ uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y) {
 #define COLOR_MODE_A8 0x09
 #define COLOR_MODE_RGB565 0x02
 
-void display_ll_draw_string_default_font(uint32_t x, uint32_t y, const char *str, uint16_t color) { // null terminated
+void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, const char *str, uint16_t color) { // null terminated
     uint32_t cursor_x = x;
     uint32_t cursor_y = y;
 
@@ -133,11 +132,11 @@ void display_ll_draw_string_default_font(uint32_t x, uint32_t y, const char *str
     while (c != '\0') {
         if (c == '\n') {
             cursor_x = x;
-            cursor_y += font_16.line_height;
+            cursor_y += font->line_height;
             goto gonext;
         }
 
-        const dma2d_glyph_t *glyph = &font_16.glyphs[c - 32];
+        const Display_Glyph_t *glyph = &font->glyphs[c - 32];
 
         if (glyph->width > 0 && glyph->height > 0) { // not a space
             uint32_t dest_x = cursor_x + glyph->x_offset;
@@ -150,7 +149,7 @@ void display_ll_draw_string_default_font(uint32_t x, uint32_t y, const char *str
             DMA2D->FGCOLR = color;
 
             // Set foreground (source) address
-            DMA2D->FGMAR = (uint32_t)(&font_16.bitmaps[glyph->bitmap_offset]);
+            DMA2D->FGMAR = (uint32_t)(&font->bitmaps[glyph->bitmap_offset]);
 
             // Set bg address and dest address
             uint32_t fb_index = display_ll_fb_index_from_xy(dest_x, dest_y);

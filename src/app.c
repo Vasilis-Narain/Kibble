@@ -17,6 +17,7 @@
 #include "log.h"
 #include "sd.h"
 #include "display_internal.h"
+#include "FiraCodeNerdFont_Reg.h"
 
 #define FS_TEST 0
 
@@ -102,7 +103,7 @@ static void frame_loop(void *pvParameters) {
         display_begin_frame();
         // Some text
         fill_buffer(++data);
-        display_ll_draw_string_default_font(x_text, y_text, "Hello, world!", 0x0u);
+        display_ll_draw_string(&FiraCodeNerdFont_Reg, x_text, y_text, "Hello, world!", 0x0u);
         display_end_frame();
     }
 

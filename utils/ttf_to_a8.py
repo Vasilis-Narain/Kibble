@@ -73,28 +73,7 @@ def generate_font_header(ttf_path, pixel_size, font_name, out_path):
         #REUSE-IgnoreEnd 
         f.write(f"#ifndef {guard}\n#define {guard}\n\n")
         f.write("#include <stdint.h>\n\n")
-
-        # Shared struct definitions (guarded so multiple font headers can coexist)
-        f.write("#ifndef DMA2D_FONT_TYPES_DEFINED\n")
-        f.write("#define DMA2D_FONT_TYPES_DEFINED\n")
-        f.write("typedef struct {\n")
-        f.write("    uint32_t bitmap_offset;\n")
-        f.write("    uint8_t  width;\n")
-        f.write("    uint8_t  height;\n")
-        f.write("    int8_t   x_offset;\n")
-        f.write("    int8_t   y_offset;\n")
-        f.write("    uint8_t  x_advance;\n")
-        f.write("} dma2d_glyph_t;\n\n")
-
-        f.write("typedef struct {\n")
-        f.write("    const uint8_t       *bitmaps;\n")
-        f.write("    const dma2d_glyph_t *glyphs;\n")
-        f.write("    uint8_t              first_char;\n")
-        f.write("    uint8_t              last_char;\n")
-        f.write("    uint8_t              line_height;\n")
-        f.write("    uint8_t              baseline;\n")
-        f.write("} dma2d_font_t;\n")
-        f.write("#endif // DMA2D_FONT_TYPES_DEFINED\n\n")
+        f.write('#include "display_fonts.h"\n\n')
 
         # Write flat A8 bitmap array
         f.write(f"// Total A8 bitmap size: {len(bitmaps)} bytes\n")
@@ -105,7 +84,7 @@ def generate_font_header(ttf_path, pixel_size, font_name, out_path):
         f.write("};\n\n")
 
         # Write glyph lookup table
-        f.write(f"static const dma2d_glyph_t {font_name}_glyphs[95] = {{\n")
+        f.write(f"static const Display_Glyph_t {font_name}_glyphs[95] = {{\n")
         for g in glyphs:
             safe_char = "backslash" if g["char"] == "\\" else g["char"]
             f.write(
@@ -116,7 +95,7 @@ def generate_font_header(ttf_path, pixel_size, font_name, out_path):
         f.write("};\n\n")
 
         # Write top-level font descriptor
-        f.write(f"static const dma2d_font_t {font_name} = {{\n")
+        f.write(f"static const Display_Font_t {font_name} = {{\n")
         f.write(f"    .bitmaps     = {font_name}_bitmaps,\n")
         f.write(f"    .glyphs      = {font_name}_glyphs,\n")
         f.write("    .first_char  = 32,\n")
