@@ -1,8 +1,10 @@
 > [!WARNING]
 > This project is a work in process, everything about it may change without warning! Use at your own risk
 
+### Current progress
+
 <p align="center">
-  <img src="docs/images/prototype.jpg" width="450" alt="Breadboard prototype">
+  <video src="https://github.com/user-attachments/assets/be6a48e8-0392-43e0-9ed1-2eb2937b511b" width="80%" alt="Current progress demo" controls></video>
 </p>
 
 ## Goal of the project
