@@ -125,6 +125,7 @@ uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y) {
 #define COLOR_MODE_A8 0x09
 #define COLOR_MODE_RGB565 0x02
 
+// TODO(vasilis): Odd things happen when h overflows screen. No problem with w
 void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, const char *str, uint16_t color) { // null terminated
     uint32_t cursor_x = x;
     uint32_t cursor_y = y;
@@ -142,6 +143,17 @@ void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, 
         if (glyph->width > 0 && glyph->height > 0) { // not a space
             uint32_t dest_x = cursor_x + glyph->x_offset;
             uint32_t dest_y = cursor_y + glyph->y_offset;
+            uint32_t final_w = glyph->width;
+            uint32_t final_h = glyph->height;
+
+            if (dest_x >= SCREEN_WIDTH || dest_y >= SCREEN_HEIGHT) break;
+
+            if (dest_x + glyph->width >= SCREEN_WIDTH) {
+                final_w = SCREEN_WIDTH - dest_x;
+            }
+            if (dest_y + glyph->height >= SCREEN_HEIGHT) {
+                final_h = SCREEN_HEIGHT - dest_y;
+            }
 
             display_dma2d_wait_idle();
             dma2d_busy = 1;
@@ -159,10 +171,10 @@ void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, 
 
             // How many pixels to skip per line
             DMA2D->FGOR = 0;
-            DMA2D->BGOR = SCREEN_HEIGHT - glyph->height;
-            DMA2D->OOR = SCREEN_HEIGHT - glyph->height;
+            DMA2D->BGOR = SCREEN_HEIGHT - final_h;
+            DMA2D->OOR = SCREEN_HEIGHT - final_h;
 
-            DMA2D->NLR = (glyph->height << DMA2D_NLR_PL_Pos) | glyph->width;
+            DMA2D->NLR = (final_h << DMA2D_NLR_PL_Pos) | final_w;
 
             __DSB();
 
@@ -177,17 +189,24 @@ void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, 
 
 // Draws an arbitrary RGB565 buffer representing a rectangular image
 // onto the framebuffer at fb pos (x, y)
+// TODO(vasilis): Odd things happen when h overflows screen. No problem with w
 void display_dma2d_ll_blend_buffer(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *buff) {
     assert(w > 0); // at least one pixel
     assert(h > 0);
-    assert(x < SCREEN_WIDTH);
-    assert(y < SCREEN_HEIGHT);
-    assert(w <= SCREEN_WIDTH - x);
-    assert(h <= SCREEN_HEIGHT - y);
+
+    if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT) return;
+
+    if (w > SCREEN_WIDTH - x) {
+        w = SCREEN_WIDTH - x;
+    }
+    if (h > SCREEN_HEIGHT - y) {
+        h = SCREEN_HEIGHT - y;
+    }
 
     // claim dma2d
     display_dma2d_wait_idle();
     dma2d_busy = 1;
+
     DMA2D->FGPFCCR = COLOR_MODE_RGB565;
     DMA2D->BGPFCCR = COLOR_MODE_RGB565;
 
@@ -214,10 +233,15 @@ void display_dma2d_ll_blend_buffer(uint32_t x, uint32_t y, uint32_t w, uint32_t 
 void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {
     assert(w > 0); // at least one pixel
     assert(h > 0);
-    assert(x < SCREEN_WIDTH);
-    assert(y < SCREEN_HEIGHT);
-    assert(w <= SCREEN_WIDTH - x);
-    assert(h <= SCREEN_HEIGHT - y);
+
+    if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT) return;
+
+    if (w > SCREEN_WIDTH - x) {
+        w = SCREEN_WIDTH - x;
+    }
+    if (h > SCREEN_HEIGHT - y) {
+        h = SCREEN_HEIGHT - y;
+    }
 
     display_dma2d_wait_idle();
     dma2d_busy = 1;

@@ -8,6 +8,7 @@
 
 // freertos
 #include "FreeRTOS.h" // IWYU pragma: keep
+#include "display.h"
 #include "task.h"
 
 // Fat fs
@@ -62,10 +63,14 @@ static void frame_loop(void *pvParameters) {
 #endif // FS_TEST
 
     static uint32_t frame = 0;
-    uint32_t data = 0;
     uint32_t x_text = 10;
     uint32_t y_text = 20;
     uint32_t x_icon_diff = 124; // text + 124
+    Display_Image_t test_image = (Display_Image_t){
+        .data = test_icon,
+        .height = 16,
+        .width = 16,
+    };
     for (;;) {
         input_poll();
 
@@ -87,15 +92,13 @@ static void frame_loop(void *pvParameters) {
         if (x > 5) {
             x_text++;
         } else if (x < -5) {
-            x_text--;
+            x_text = (x_text == 0) ? 0 : x_text - 1;
         }
         if (y > 5) {
-            y_text--;
+            y_text = (y_text == 0) ? 0 : y_text - 1;
         } else if (y < -5) {
             y_text++;
         }
-        if (x_text >= 320) x_text = 319;
-        if (y_text >= 240) y_text = 239;
 
         if (++frame % 30 == 0) {
             HAL_GPIO_TogglePin(PWR_LED_GPIO_Port, PWR_LED_Pin);
@@ -104,9 +107,10 @@ static void frame_loop(void *pvParameters) {
 
         display_begin_frame();
         // Some text
-        fill_buffer(++data);
+        // fill_buffer(++data);
+        display_clear_background(0xFFFF);
         display_ll_draw_string(&FiraCodeNerdFont_Reg, x_text, y_text, "Hello, world!", 0x0u);
-        display_dma2d_ll_blend_buffer(x_text + x_icon_diff, y_text, 16, 16, test_icon);
+        display_draw_image(x_text + x_icon_diff, y_text, test_image);
         display_end_frame();
     }
 
