@@ -3,7 +3,7 @@
 
 ### Current progress
 
-https://github.com/user-attachments/assets/be6a48e8-0392-43e0-9ed1-2eb2937b511b
+https://github.com/user-attachments/assets/d32b79f8-dfd2-40d8-b9c9-29f5e1379fa3
 
 ## Goal of the project
 The aim of this project is to make a simple handheld device (with controls similar to a GameBoy advance).

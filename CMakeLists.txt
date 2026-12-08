@@ -69,6 +69,8 @@ if(CMAKE_CROSSCOMPILING)
 
         # SD File System
         src/sd_fs/sd_diskio_hw.c
+        src/sd_fs/sd.c
+        src/sd_fs/sd_hw.c
 
         # Display system
         src/display/display.c
