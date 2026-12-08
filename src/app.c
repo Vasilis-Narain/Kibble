@@ -71,6 +71,7 @@ static void frame_loop(void *pvParameters) {
         .height = 16,
         .width = 16,
     };
+    sd_list_dir("/");
     for (;;) {
         input_poll();
 
