@@ -18,6 +18,14 @@ static uint16_t *fb;
 #define RGB565_WHITE 0xFFFFu
 #define RGB565_BLACK 0x0000u
 
+void display_begin_frame(void) {
+    fb = display_ll_begin_frame();
+}
+
+void display_end_frame(void) {
+    display_ll_end_frame();
+}
+
 void display_clear_background(uint16_t color) {
     display_dma2d_ll_fill_rec(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, color);
 }
@@ -76,12 +84,4 @@ void fill_buffer(uint16_t frame) {
 
     // moving vertical bar: tearing / frame pacing
     display_draw_rec((frame * 2u) % (W - 4), 0, 4, H, RGB565_YELLOW);
-}
-
-void display_begin_frame(void) {
-    fb = display_ll_begin_frame();
-}
-
-void display_end_frame(void) {
-    display_ll_end_frame();
 }
