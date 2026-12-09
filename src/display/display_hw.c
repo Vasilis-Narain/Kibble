@@ -147,10 +147,10 @@ void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, 
 
             if (dest_x >= SCREEN_WIDTH || dest_y >= SCREEN_HEIGHT) break;
 
-            if (dest_x + glyph->width >= SCREEN_WIDTH) {
+            if (dest_x + glyph->width > SCREEN_WIDTH) {
                 final_w = SCREEN_WIDTH - dest_x;
             }
-            if (dest_y + glyph->height >= SCREEN_HEIGHT) {
+            if (dest_y + glyph->height > SCREEN_HEIGHT) {
                 final_h = SCREEN_HEIGHT - dest_y;
             }
 
@@ -186,47 +186,43 @@ void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, 
     }
 }
 
-// Draws an arbitrary RGB565 buffer representing a rectangular image
-// onto the framebuffer at fb pos (x, y)
-// TODO(vasilis): Odd things happen when h overflows screen. No problem with w
-void display_dma2d_ll_blend_buffer(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *buff) {
-    assert(w > 0); // at least one pixel
-    assert(h > 0);
-    uint32_t final_h = h;
+void display_dma2d_ll_blend_argb4444(
+    const uint16_t *src,                    // src data
+    uint32_t dst_x, uint32_t dst_y,         // destination coords
+    uint32_t visible_w, uint32_t visible_h, // visible pixels
+    uint32_t src_h,                         // src data height
+    uint32_t skip_left, uint32_t skip_top   // cut off
+) {
+    assert(visible_w > 0);
+    assert(visible_h > 0);
+    assert(dst_x + visible_w <= SCREEN_WIDTH);
+    assert(dst_y + visible_h <= SCREEN_HEIGHT);
+    assert(skip_top + visible_h <= src_h);
 
-    if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT) return;
-
-    if (w > SCREEN_WIDTH - x) {
-        w = SCREEN_WIDTH - x;
-    }
-    if (h > SCREEN_HEIGHT - y) {
-        final_h = SCREEN_HEIGHT - y;
-    }
-
-    // claim dma2d
+    // Claim bus
     display_dma2d_wait_idle();
     dma2d_busy = 1;
 
-    DMA2D->FGPFCCR = COLOR_MODE_RGB565;
-    DMA2D->BGPFCCR = COLOR_MODE_RGB565;
+    // Set colour modes
+    DMA2D->FGPFCCR = DMA2D_INPUT_ARGB4444;
+    DMA2D->BGPFCCR = DMA2D_INPUT_RGB565;
 
-    // Set bg address and dest address
-    uint32_t fb_index = display_ll_fb_index_from_xy(x, y);
+    // Set addresses
+    uint32_t fb_index = display_ll_fb_index_from_xy(dst_x, dst_y);
     DMA2D->BGMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
     DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
+    DMA2D->FGMAR = (uint32_t)(src + skip_left * src_h + skip_top);
 
-    // set fg address (input)
-    DMA2D->FGMAR = (uint32_t)buff;
+    // Set strides
+    DMA2D->FGOR = src_h - visible_h;
+    DMA2D->BGOR = SCREEN_HEIGHT - visible_h;
+    DMA2D->OOR = SCREEN_HEIGHT - visible_h;
 
-    // strides
-    DMA2D->FGOR = h - final_h;
-    DMA2D->BGOR = SCREEN_HEIGHT - final_h;
-    DMA2D->OOR = SCREEN_HEIGHT - final_h;
-
-    DMA2D->NLR = (final_h << DMA2D_NLR_PL_Pos) | w;
+    DMA2D->NLR = (visible_h << DMA2D_NLR_PL_Pos) | visible_w;
 
     __DSB();
 
+    // Init
     DMA2D->CR = DMA2D_M2M_BLEND | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_START;
 }
 

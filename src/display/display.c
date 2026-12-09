@@ -34,8 +34,37 @@ void display_draw_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c
     display_dma2d_ll_fill_rec(x, y, w, h, c);
 }
 
-void display_draw_image(uint32_t x, uint32_t y, Display_Image_t image) {
-    display_dma2d_ll_blend_buffer(x, y, image.width, image.height, image.data);
+void display_draw_image(int32_t x, int32_t y, Display_Image_t image) {
+    if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT || (x + image.width) <= 0 || (y + image.height) <= 0) {
+        return; // not visible
+    }
+    int32_t skip_left = 0;
+    int32_t dst_x = x;
+    int32_t skip_top = 0;
+    int32_t dst_y = y;
+    if (x < 0) {
+        skip_left = -x;
+        dst_x = 0;
+    }
+    if (y < 0) {
+        skip_top = -y;
+        dst_y = 0;
+    }
+    int32_t visible_w = image.width - skip_left;
+    int32_t visible_h = image.height - skip_top;
+    if (dst_x + visible_w > SCREEN_WIDTH) {
+        visible_w = SCREEN_WIDTH - dst_x;
+    }
+    if (dst_y + visible_h > SCREEN_HEIGHT) {
+        visible_h = SCREEN_HEIGHT - dst_y;
+    }
+    display_dma2d_ll_blend_argb4444(
+        image.data,
+        dst_x, dst_y,         // destination coords
+        visible_w, visible_h, // visible pixels
+        image.height,
+        skip_left, skip_top // how much is cut off
+    );
 }
 
 // Test card: bars, gradients, checkerboard, corners, border, moving bar.

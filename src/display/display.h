@@ -8,12 +8,12 @@
 
 #include <stdint.h>
 
-#define SCREEN_WIDTH 320u
-#define SCREEN_HEIGHT 240u
+#define SCREEN_WIDTH 320
+#define SCREEN_HEIGHT 240
 
 // TODO(vasilis): lifetime??
 typedef struct {
-    const uint16_t *data; // ptr to raw rbgb565 data. NOTE(vasilis): Loader should ensure data len = width x height
+    const uint16_t *data; // ptr to raw arbgb444 data. NOTE(vasilis): Loader should ensure data len = width x height
     uint16_t width;
     uint16_t height;
 } Display_Image_t;
@@ -23,7 +23,7 @@ void fill_buffer(uint16_t data);
 void display_begin_frame(void);
 void display_end_frame(void);
 void display_clear_background(uint16_t color);
-void display_draw_image(uint32_t x, uint32_t y, Display_Image_t image);
+void display_draw_image(int32_t x, int32_t y, Display_Image_t image);
 
 // display_hw.c
 void display_hw_init(void);
