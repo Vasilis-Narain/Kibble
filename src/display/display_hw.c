@@ -187,17 +187,15 @@ void display_ll_draw_string(const Display_Font_t *font, uint32_t x, uint32_t y, 
 }
 
 void display_dma2d_ll_blend_argb4444(
-    const uint16_t *src,                    // src data
-    uint32_t dst_x, uint32_t dst_y,         // destination coords
-    uint32_t visible_w, uint32_t visible_h, // visible pixels
-    uint32_t src_h,                         // src data height
-    uint32_t skip_left, uint32_t skip_top   // cut off
+    const uint16_t *src,      // src data
+    uint32_t src_h,           // src data height
+    Display_Clip_Rect clipped // clipped rectangle
 ) {
-    assert(visible_w > 0);
-    assert(visible_h > 0);
-    assert(dst_x + visible_w <= SCREEN_WIDTH);
-    assert(dst_y + visible_h <= SCREEN_HEIGHT);
-    assert(skip_top + visible_h <= src_h);
+    assert(clipped.visible_w > 0);
+    assert(clipped.visible_h > 0);
+    assert(clipped.dst_x + clipped.visible_w <= SCREEN_WIDTH);
+    assert(clipped.dst_y + clipped.visible_h <= SCREEN_HEIGHT);
+    assert(clipped.skip_top + clipped.visible_h <= src_h);
 
     // Claim bus
     display_dma2d_wait_idle();
@@ -208,17 +206,17 @@ void display_dma2d_ll_blend_argb4444(
     DMA2D->BGPFCCR = DMA2D_INPUT_RGB565;
 
     // Set addresses
-    uint32_t fb_index = display_ll_fb_index_from_xy(dst_x, dst_y);
+    uint32_t fb_index = display_ll_fb_index_from_xy(clipped.dst_x, clipped.dst_y);
     DMA2D->BGMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
     DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
-    DMA2D->FGMAR = (uint32_t)(src + skip_left * src_h + skip_top);
+    DMA2D->FGMAR = (uint32_t)(src + clipped.skip_left * src_h + clipped.skip_top);
 
     // Set strides
-    DMA2D->FGOR = src_h - visible_h;
-    DMA2D->BGOR = SCREEN_HEIGHT - visible_h;
-    DMA2D->OOR = SCREEN_HEIGHT - visible_h;
+    DMA2D->FGOR = src_h - clipped.visible_h;
+    DMA2D->BGOR = SCREEN_HEIGHT - clipped.visible_h;
+    DMA2D->OOR = SCREEN_HEIGHT - clipped.visible_h;
 
-    DMA2D->NLR = (visible_h << DMA2D_NLR_PL_Pos) | visible_w;
+    DMA2D->NLR = (clipped.visible_h << DMA2D_NLR_PL_Pos) | clipped.visible_w;
 
     __DSB();
 

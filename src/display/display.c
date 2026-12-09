@@ -34,10 +34,7 @@ void display_draw_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c
     display_dma2d_ll_fill_rec(x, y, w, h, c);
 }
 
-void display_draw_image(int32_t x, int32_t y, Display_Image_t image) {
-    if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT || (x + image.width) <= 0 || (y + image.height) <= 0) {
-        return; // not visible
-    }
+static Display_Clip_Rect display_clip_src(int32_t x, int32_t y, int32_t w, int32_t h) {
     int32_t skip_left = 0;
     int32_t dst_x = x;
     int32_t skip_top = 0;
@@ -50,21 +47,33 @@ void display_draw_image(int32_t x, int32_t y, Display_Image_t image) {
         skip_top = -y;
         dst_y = 0;
     }
-    int32_t visible_w = image.width - skip_left;
-    int32_t visible_h = image.height - skip_top;
+    int32_t visible_w = w - skip_left;
+    int32_t visible_h = h - skip_top;
     if (dst_x + visible_w > SCREEN_WIDTH) {
         visible_w = SCREEN_WIDTH - dst_x;
     }
     if (dst_y + visible_h > SCREEN_HEIGHT) {
         visible_h = SCREEN_HEIGHT - dst_y;
     }
-    display_dma2d_ll_blend_argb4444(
-        image.data,
-        dst_x, dst_y,         // destination coords
-        visible_w, visible_h, // visible pixels
-        image.height,
-        skip_left, skip_top // how much is cut off
-    );
+
+    Display_Clip_Rect result = {
+        .dst_x = dst_x,
+        .dst_y = dst_y,
+        .skip_left = skip_left,
+        .skip_top = skip_top,
+        .visible_h = visible_h,
+        .visible_w = visible_w,
+    };
+
+    return result;
+}
+
+void display_draw_image(int32_t x, int32_t y, Display_Image_t image) {
+    if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT || (x + image.width) <= 0 || (y + image.height) <= 0) {
+        return; // not visible
+    }
+    Display_Clip_Rect clipped = display_clip_src(x, y, image.width, image.height);
+    display_dma2d_ll_blend_argb4444(image.data, image.height, clipped);
 }
 
 // Test card: bars, gradients, checkerboard, corners, border, moving bar.
