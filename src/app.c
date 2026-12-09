@@ -20,6 +20,7 @@
 #include "display_internal.h"
 #include "FiraCodeNerdFont_Reg.h"
 #include "test_icon.h"
+#include "launcher.h"
 
 #define FS_TEST 0
 
@@ -55,6 +56,8 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
     }
 }
 
+extern Games games;
+
 static void frame_loop(void *pvParameters) {
     (void)pvParameters;
 
@@ -71,8 +74,8 @@ static void frame_loop(void *pvParameters) {
         .height = 16,
         .width = 16,
     };
-    sd_list_dir("/");
-    sd_print_top_level_dirs();
+    launcher_init();
+    launcher_print_games();
     for (;;) {
         input_poll();
 
@@ -111,7 +114,7 @@ static void frame_loop(void *pvParameters) {
         // Some text
         // fill_buffer(++data);
         display_clear_background(0xFFFF);
-        display_ll_draw_string(&FiraCodeNerdFont_Reg, x_text, y_text, sd_root.dirs[0].name, 0x0u);
+        display_ll_draw_string(&FiraCodeNerdFont_Reg, x_text, y_text, games.games[0].name, 0x0u);
         display_draw_image(x_text + x_icon_diff, y_text, test_image);
         display_end_frame();
     }
