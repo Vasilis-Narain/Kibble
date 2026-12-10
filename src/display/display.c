@@ -56,6 +56,8 @@ static Display_Clip_Rect display_clip_src(int32_t x, int32_t y, int32_t w, int32
         visible_h = SCREEN_HEIGHT - dst_y;
     }
 
+    if (visible_h <= 0 || visible_w <= 0) return (Display_Clip_Rect){0};
+
     Display_Clip_Rect result = {
         .dst_x = dst_x,
         .dst_y = dst_y,
@@ -73,7 +75,78 @@ void display_draw_image(int32_t x, int32_t y, Display_Image_t image) {
         return; // not visible
     }
     Display_Clip_Rect clipped = display_clip_src(x, y, image.width, image.height);
-    display_dma2d_ll_blend_argb4444(image.data, image.height, clipped);
+    display_dma2d_ll_blit(image.data, image.height, clipped, image.format);
+}
+
+// TODO(vasilis): bounds check on c
+static inline const Display_Glyph_t *display_get_glyph(const char c, const Display_Font_t *font) {
+    return &font->glyphs[c - 32];
+}
+
+Display_Text_Size display_measure_text(const char *str, const Display_Font_t *font) {
+    int32_t cursor_x = 0;
+    int32_t nlines = 1;
+    int32_t max_cursor_x = 0;
+
+    Display_Text_Size result;
+
+    for (char c = *str; c != '\0'; c = *(++str)) {
+        if (c == '\n') {
+            if (cursor_x > max_cursor_x) max_cursor_x = cursor_x;
+            cursor_x = 0;
+            ++nlines;
+            continue;
+        }
+        const Display_Glyph_t *glyph = display_get_glyph(c, font);
+        cursor_x += glyph->x_advance;
+    }
+    if (cursor_x > max_cursor_x) max_cursor_x = cursor_x;
+    result.height = nlines * font->line_height;
+    result.width = max_cursor_x;
+    return result;
+}
+
+void display_draw_text(int32_t x, int32_t y, const char *str, const Display_Font_t *font, uint16_t colour) {
+    if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT) return;
+
+    int32_t cursor_x = x;
+    int32_t cursor_y = y;
+
+    char c = *str;
+    while (c != '\0') {
+        if (c == '\n') {
+            cursor_x = x;
+            cursor_y += font->line_height;
+            if (cursor_y >= SCREEN_HEIGHT) return; // all further lines are also off screen
+            goto gonext;
+        }
+
+        const Display_Glyph_t *glyph = display_get_glyph(c, font);
+
+        if (glyph->width == 0 || glyph->height == 0) goto advance; // is a space
+
+        Display_Clip_Rect clipped = display_clip_src(cursor_x + glyph->x_offset, cursor_y + glyph->y_offset, glyph->width, glyph->height);
+
+        if (clipped.visible_w == 0) goto advance;
+
+        display_dma2d_ll_blend_a8(&font->bitmaps[glyph->bitmap_offset], glyph->height, clipped, colour);
+
+    advance:
+        cursor_x += glyph->x_advance;
+        if (cursor_x >= SCREEN_WIDTH) {
+            for (;;) {
+                c = *(++str);
+                if (c == '\n') break;
+                if (c == '\0') return;
+            }
+            cursor_x = x;
+            cursor_y += font->line_height;
+            if (cursor_y >= SCREEN_HEIGHT) return;
+        }
+
+    gonext:
+        c = *(++str);
+    }
 }
 
 // Test card: bars, gradients, checkerboard, corners, border, moving bar.

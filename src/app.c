@@ -73,6 +73,7 @@ static void frame_loop(void *pvParameters) {
         .data = test_icon,
         .height = 16,
         .width = 16,
+        .format = DISPLAY_INPUT_RGB565,
     };
     launcher_init();
     launcher_print_games();
@@ -114,8 +115,9 @@ static void frame_loop(void *pvParameters) {
         // Some text
         // fill_buffer(++data);
         display_clear_background(0xFFFF);
-        display_ll_draw_string(&FiraCodeNerdFont_Reg, x_text, y_text, games.games[0].name, 0x0u);
-        display_draw_image(x_text + x_icon_diff, y_text, test_image);
+        Display_Text_Size text_size = display_measure_text(games.games[0].name, &FiraCodeNerdFont_Reg);
+        display_draw_text(x_text, y_text, games.games[0].name, &FiraCodeNerdFont_Reg, 0x0u);
+        display_draw_image(x_text + text_size.width + 10, y_text, test_image);
         display_end_frame();
     }
 
