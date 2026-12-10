@@ -10,5 +10,6 @@
 #include "ff.h"
 
 FRESULT sd_init(void);
+void sd_det_irq_callback(void);
 
 #endif /* KIBBLE_SD_H */

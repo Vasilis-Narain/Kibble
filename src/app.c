@@ -8,16 +8,15 @@
 
 // freertos
 #include "FreeRTOS.h" // IWYU pragma: keep
-#include "display.h"
 #include "task.h"
 
 // Fat fs
 #include "main.h"
 #include "input.h"
 #include "audio.h"
+#include "display.h"
 #include "log.h"
-#include "sd_internal.h"
-#include "display_internal.h"
+#include "sd.h"
 #include "FiraCodeNerdFont_Reg.h"
 #include "test_icon.h"
 #include "launcher.h"
@@ -66,15 +65,18 @@ static void frame_loop(void *pvParameters) {
 #endif // FS_TEST
 
     static uint32_t frame = 0;
-    uint32_t x_text = 10;
-    uint32_t y_text = 20;
-    uint32_t x_icon_diff = 124; // text + 124
+    int32_t x_text = 10;
+    int32_t y_text = 20;
     Display_Image_t test_image = (Display_Image_t){
         .data = test_icon,
         .height = 16,
         .width = 16,
         .format = DISPLAY_INPUT_RGB565,
     };
+    FRESULT res = sd_init();
+    if (res != FR_OK) {
+        LOG("sd_init error: %i\r\n", res);
+    }
     launcher_init();
     launcher_print_games();
     for (;;) {
@@ -98,10 +100,10 @@ static void frame_loop(void *pvParameters) {
         if (x > 5) {
             x_text++;
         } else if (x < -5) {
-            x_text = (x_text == 0) ? 0 : x_text - 1;
+            x_text--;
         }
         if (y > 5) {
-            y_text = (y_text == 0) ? 0 : y_text - 1;
+            y_text--;
         } else if (y < -5) {
             y_text++;
         }

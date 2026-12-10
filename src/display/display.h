@@ -26,8 +26,8 @@ typedef struct {
 } Display_Image_t;
 
 typedef struct {
-    uint32_t width;
-    uint32_t height;
+    int32_t width;
+    int32_t height;
 } Display_Text_Size;
 
 // display.c

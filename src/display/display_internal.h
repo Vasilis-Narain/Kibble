@@ -1,4 +1,3 @@
-
 /*
  * SPDX-FileCopyrightText: 2026 Vasilis Narain
  *
@@ -8,7 +7,6 @@
 #define KIBBLE_DISPLAY_INTERNAL_H
 
 #include "display.h"
-#include "display_fonts.h"
 
 #include <stdbool.h>
 
