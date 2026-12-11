@@ -252,7 +252,7 @@ void display_dma2d_ll_fill_rec(Display_Clip_Rect clipped, uint16_t colour) {
     // Sets number of lines
     DMA2D->NLR = (clipped.visible_h << DMA2D_NLR_PL_Pos) | clipped.visible_w;
 
-    display_dma2d_init_transfer(DMA2D_M2M);
+    display_dma2d_init_transfer(DMA2D_R2M);
 }
 
 static void display_dma2d_wait_idle(void) {

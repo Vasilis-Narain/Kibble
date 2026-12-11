@@ -72,11 +72,12 @@ static Display_Clip_Rect display_clip_src(int32_t x, int32_t y, int32_t w, int32
 }
 
 // NOTE(vasilis): with blend == true, colour c is treated as ARGB4444
-void display_draw_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c, uint8_t alpha) {
+void display_draw_rec(int32_t x, int32_t y, uint32_t w, uint32_t h, uint16_t c, uint8_t alpha) {
     if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT || (x + w) <= 0 || (y + h) <= 0) {
         return; // not visible
     }
     Display_Clip_Rect clipped = display_clip_src(x, y, w, h);
+    if (clipped.visible_w == 0) return;
     if (alpha == 255) {
         display_dma2d_ll_fill_rec(clipped, c);
     } else {
