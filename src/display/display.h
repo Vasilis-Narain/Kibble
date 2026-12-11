@@ -36,7 +36,7 @@ void display_begin_frame(void);
 void display_end_frame(void);
 void display_clear_background(uint16_t color);
 void display_draw_image(int32_t x, int32_t y, Display_Image_t image);
-void display_draw_text(int32_t x, int32_t y, const char *str, const Display_Font_t *font, uint16_t colour);
+void display_draw_text(int32_t x, int32_t y, const char *str, const Display_Font_t *font, uint16_t colour, uint8_t alpha);
 Display_Text_Size display_measure_text(const char *str, const Display_Font_t *font);
 
 // display_hw.c

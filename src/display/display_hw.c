@@ -122,19 +122,21 @@ uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y) {
     return x * SCREEN_HEIGHT + y;
 }
 
-static inline void display_dma2d_set_addresses(const void *src, uint32_t src_h, Display_Clip_Rect rect, bool blend, bool is_a8) {
+static inline void display_dma2d_set_addresses(const void *src, Display_Clip_Rect rect, bool blend, bool is_a8) {
     uint32_t fb_index = display_ll_fb_index_from_xy(rect.dst_x, rect.dst_y);
     if (blend) DMA2D->BGMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
     DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
-    if (is_a8) {
-        DMA2D->FGMAR = (uint32_t)((const uint8_t *)src + rect.skip_left * src_h + rect.skip_top);
-    } else {
-        DMA2D->FGMAR = (uint32_t)((const uint16_t *)src + rect.skip_left * src_h + rect.skip_top);
+    if (src != NULL) {
+        if (is_a8) {
+            DMA2D->FGMAR = (uint32_t)((const uint8_t *)src + rect.skip_left * rect.src_h + rect.skip_top);
+        } else {
+            DMA2D->FGMAR = (uint32_t)((const uint16_t *)src + rect.skip_left * rect.src_h + rect.skip_top);
+        }
     }
 }
 
-static inline void display_dma2d_set_strides(uint32_t src_h, Display_Clip_Rect rect, bool blend) {
-    DMA2D->FGOR = src_h - rect.visible_h;
+static inline void display_dma2d_set_strides(Display_Clip_Rect rect, bool blend) {
+    DMA2D->FGOR = rect.src_h - rect.visible_h;
     if (blend) DMA2D->BGOR = SCREEN_HEIGHT - rect.visible_h;
     DMA2D->OOR = SCREEN_HEIGHT - rect.visible_h;
     DMA2D->NLR = (rect.visible_h << DMA2D_NLR_PL_Pos) | rect.visible_w;
@@ -145,8 +147,8 @@ static inline void display_dma2d_init_transfer(uint32_t cr_mode) {
     DMA2D->CR = cr_mode | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_START;
 }
 
-static inline void display_dma2d_set_colour_mode(uint32_t input_mode, bool blend) {
-    DMA2D->FGPFCCR = input_mode;
+static inline void display_dma2d_set_colour_mode(uint32_t colour_mode, bool blend) {
+    DMA2D->FGPFCCR = colour_mode;
     if (blend) DMA2D->BGPFCCR = DMA2D_INPUT_RGB565;
 }
 
@@ -165,13 +167,13 @@ static inline void display_dma2d_set_params_from_format(Display_Image_Format for
     }
 }
 
-#define ASSERT_RECT_NOT_OOB(rect, src_h)                          \
-    do {                                                          \
-        assert((rect).visible_w > 0);                             \
-        assert((rect).visible_h > 0);                             \
-        assert((rect).dst_x + (rect).visible_w <= SCREEN_WIDTH);  \
-        assert((rect).dst_y + (rect).visible_h <= SCREEN_HEIGHT); \
-        assert((rect).skip_top + (rect).visible_h <= (src_h));    \
+#define ASSERT_RECT_NOT_OOB(rect)                                   \
+    do {                                                            \
+        assert((rect).visible_w > 0);                               \
+        assert((rect).visible_h > 0);                               \
+        assert((rect).dst_x + (rect).visible_w <= SCREEN_WIDTH);    \
+        assert((rect).dst_y + (rect).visible_h <= SCREEN_HEIGHT);   \
+        assert((rect).skip_top + (rect).visible_h <= (rect).src_h); \
     } while (0)
 
 static inline uint32_t rgb565_to_rgb888(uint16_t colour) {
@@ -184,26 +186,36 @@ static inline uint32_t rgb565_to_rgb888(uint16_t colour) {
     return (red << 16) | (green << 8) | blue;
 }
 
-void display_dma2d_ll_blend_a8(const uint8_t *src, uint32_t src_h, Display_Clip_Rect clipped, uint16_t colour) {
-    ASSERT_RECT_NOT_OOB(clipped, src_h);
+void display_dma2d_ll_blend_a8(const uint8_t *src, Display_Clip_Rect clipped, uint16_t colour, uint8_t alpha) {
+    ASSERT_RECT_NOT_OOB(clipped);
 
     // Claim bus
     display_dma2d_wait_idle();
     dma2d_busy = 1;
 
+    uint32_t input_mode;
+    uint32_t colour_mode;
+    if (src != NULL) {
+        input_mode = DMA2D_M2M_BLEND;
+        colour_mode = (DMA2D_INPUT_A8) | (DMA2D_COMBINE_ALPHA << DMA2D_FGPFCCR_AM_Pos) | ((uint32_t)alpha << DMA2D_BGPFCCR_ALPHA_Pos);
+    } else {
+        input_mode = DMA2D_M2M_BLEND_FG;
+        colour_mode = (DMA2D_INPUT_A8) | (DMA2D_REPLACE_ALPHA << DMA2D_FGPFCCR_AM_Pos) | ((uint32_t)alpha << DMA2D_BGPFCCR_ALPHA_Pos);
+    }
+
     // Set colours
     DMA2D->FGCOLR = rgb565_to_rgb888(colour);
-    display_dma2d_set_colour_mode(DMA2D_INPUT_A8, true);
+    display_dma2d_set_colour_mode(colour_mode, true);
 
-    display_dma2d_set_addresses(src, src_h, clipped, true, true);
+    display_dma2d_set_addresses(src, clipped, true, true);
 
-    display_dma2d_set_strides(src_h, clipped, true);
+    display_dma2d_set_strides(clipped, true);
 
-    display_dma2d_init_transfer(DMA2D_M2M_BLEND);
+    display_dma2d_init_transfer(input_mode);
 }
 
-void display_dma2d_ll_blit(const uint16_t *src, uint32_t src_h, Display_Clip_Rect clipped, Display_Image_Format format) {
-    ASSERT_RECT_NOT_OOB(clipped, src_h);
+void display_dma2d_ll_blit(const uint16_t *src, Display_Clip_Rect clipped, Display_Image_Format format) {
+    ASSERT_RECT_NOT_OOB(clipped);
 
     // Claim bus
     display_dma2d_wait_idle();
@@ -216,36 +228,31 @@ void display_dma2d_ll_blit(const uint16_t *src, uint32_t src_h, Display_Clip_Rec
 
     display_dma2d_set_colour_mode(input_mode, blend);
 
-    display_dma2d_set_addresses(src, src_h, clipped, blend, false);
+    display_dma2d_set_addresses(src, clipped, blend, false);
 
-    display_dma2d_set_strides(src_h, clipped, blend);
+    display_dma2d_set_strides(clipped, blend);
 
     display_dma2d_init_transfer(cr_mode);
 }
 
-void display_dma2d_ll_fill_rec(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {
-    assert(w > 0); // at least one pixel
-    assert(h > 0);
+void display_dma2d_ll_fill_rec(Display_Clip_Rect clipped, uint16_t colour) {
+    ASSERT_RECT_NOT_OOB(clipped);
 
     display_dma2d_wait_idle();
     dma2d_busy = 1;
 
-    // Sets color to blit
-    DMA2D->OCOLR = color;
+    DMA2D->OCOLR = colour;
 
     // Sets address to blit to
-    uint32_t fb_index = display_ll_fb_index_from_xy(x, y);
+    uint32_t fb_index = display_ll_fb_index_from_xy(clipped.dst_x, clipped.dst_y);
     DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
 
-    DMA2D->OOR = SCREEN_HEIGHT - h;
+    DMA2D->OOR = SCREEN_HEIGHT - clipped.visible_h;
 
     // Sets number of lines
-    DMA2D->NLR = (h << DMA2D_NLR_PL_Pos) | w;
+    DMA2D->NLR = (clipped.visible_h << DMA2D_NLR_PL_Pos) | clipped.visible_w;
 
-    __DSB(); // ensure all previous writes are done
-
-    // Sets config flags and starts
-    DMA2D->CR = DMA2D_R2M | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_START;
+    display_dma2d_init_transfer(DMA2D_M2M);
 }
 
 static void display_dma2d_wait_idle(void) {

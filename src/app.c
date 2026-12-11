@@ -117,8 +117,11 @@ static void frame_loop(void *pvParameters) {
         // Some text
         // fill_buffer(++data);
         display_clear_background(0xFFFF);
+
+        // NOTE(vasilis): launcher
+
         Display_Text_Size text_size = display_measure_text(games.games[0].name, &FiraCodeNerdFont_Reg);
-        display_draw_text(x_text, y_text, games.games[0].name, &FiraCodeNerdFont_Reg, 0x0u);
+        display_draw_text(x_text, y_text, games.games[0].name, &FiraCodeNerdFont_Reg, 0x0u, 255);
         display_draw_image(x_text + text_size.width + 10, y_text, test_image);
         display_end_frame();
     }
