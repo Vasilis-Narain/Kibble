@@ -9,9 +9,7 @@
 
 #include "ff.h"
 
-// sd det irq callback
+FRESULT sd_init(void);
 void sd_det_irq_callback(void);
-FRESULT sd_list_dir(const char *path);
-void sd_print_top_level_dirs(void); // testing
 
 #endif /* KIBBLE_SD_H */
