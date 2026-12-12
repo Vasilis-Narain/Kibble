@@ -25,8 +25,6 @@ typedef struct {
     uint32_t size;
 } Games;
 
-void launcher_init(void);
-FRESULT launcher_index_games(const char *path);
-void launcher_print_games(void);
+void launcher_run(void);
 
 #endif // KIBBLE_LAUNCHER_H

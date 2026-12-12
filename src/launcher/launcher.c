@@ -5,23 +5,156 @@
  */
 
 #include "launcher.h"
+
 #include <stdint.h>
 #include <string.h>
 
 #include "ff.h"
 #include "log.h"
+#include "input.h"
+#include "display.h"
+#include "audio.h"
+#include "FiraCodeNerdFont_Reg.h"
 
-// NOTE(vasilis): remember to make this static
-Games games;
+// TODO(vasilis): temp
+#include "test_icon.h"
+#include "laser_shoot.h"
+static Sfx laser;
 
-void launcher_init(void) {
-    if (!games.initialized) {
+static Games root;
+
+#define LAUNCHER_MENU_BAR_Y 16
+#define LAUNCHER_MAIN_SECTION_X_PAD 16
+#define LAUNCHER_INTRA_ELEMENT_PAD 8
+#define LAUNCHER_INTRA_ROW_PAD 16
+#define LAUNCHER_ELEMENT_SIZE 92
+#define LAUNCHER_MAIN_SECTION_Y_PAD (LAUNCHER_INTRA_ELEMENT_PAD + LAUNCHER_MENU_BAR_Y)
+
+static void launcher_print_games(void);
+static FRESULT launcher_index_games(const char *path);
+static void launcher_init(void);
+static void launcher_render_games(Display_Image_t default_image, uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y);
+static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, bool *can_move, int32_t nlines);
+
+void launcher_run(void) {
+    launcher_init();
+    launcher_print_games();
+
+    int32_t selection_x = 0;
+    int32_t selection_y = 0;
+    uint32_t games_counter = 0;
+    bool can_move = true;
+
+    // NOTE(vasilis): Test data
+    laser = audio_sfx_load(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
+
+    Display_Image_t default_image = (Display_Image_t){
+        .data = test_icon,
+        .height = 16,
+        .width = 16,
+        .format = DISPLAY_INPUT_RGB565,
+    };
+
+    for (;;) {
+        input_poll();
+
+        if (input_is_key_pressed(INPUT_A)) {
+            log_printf("Input A is pressed\r\n");
+
+            // NOTE(vasilis): tmp for on-device testing of Sfx system
+            audio_play_sfx(laser);
+        }
+        if (input_is_key_pressed(INPUT_JOY_SEL)) {
+            log_printf("Input JOY_SEL is pressed\r\n");
+
+            // NOTE(vasilis): tmp for on-device testing of Sfx system
+            audio_play_sfx(laser);
+        }
+
+        int32_t nlines = (root.size + 3) / 3;
+
+        launcher_set_selection(&selection_x, &selection_y, &can_move, nlines);
+
+        display_begin_frame();
+
+        display_clear_background(0xFFFF);
+
+        launcher_render_games(default_image, &games_counter, selection_x, selection_y);
+
+        display_end_frame();
+    }
+}
+
+static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, bool *can_move, int32_t nlines) {
+    int32_t curr_x = *selection_x;
+    int32_t curr_y = *selection_y;
+    int32_t x = (int32_t)(input_get_joy_axis_movement(AXIS_X) * 100);
+    int32_t y = (int32_t)(input_get_joy_axis_movement(AXIS_Y) * 100);
+
+    if (x == 0 && y == 0) *can_move = true;
+    if (*can_move) {
+        if (x < -5 || input_is_key_pressed(INPUT_LEFT)) {
+            *can_move = false;
+            *selection_x = (curr_x == 0) ? 0 : curr_x - 1;
+        } else if (x > 5 || input_is_key_pressed(INPUT_RIGHT)) {
+            *can_move = false;
+            *selection_x = (curr_x == 2) ? 2 : curr_x + 1;
+        }
+        if (y > 5 || input_is_key_pressed(INPUT_DOWN)) {
+            *can_move = false;
+            *selection_y = (curr_y == 0) ? 0 : curr_y - 1;
+        } else if (y < -5 || input_is_key_pressed(INPUT_UP)) {
+            *can_move = false;
+            *selection_y = (curr_y == (nlines - 1)) ? nlines - 1 : curr_y + 1;
+        }
+    }
+    if (*selection_y == (nlines - 1)) {
+        if (*selection_x >= (int32_t)(root.size % 3) - 1) *selection_x = (root.size % 3) - 1;
+    }
+}
+
+static void launcher_render_games(Display_Image_t default_image, uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y) {
+    Display_Text_Size text_size;
+    int32_t nlines = (root.size + 3) / 3;
+
+    int32_t selected_x = LAUNCHER_MAIN_SECTION_X_PAD + (selection_x * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ELEMENT_PAD));
+    int32_t selected_y = LAUNCHER_MAIN_SECTION_Y_PAD + ((selection_y > 1 ? 1 : selection_y) * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ROW_PAD));
+    *games_counter = (selection_y > 1) ? (3 * (selection_y - 1)) : 0;
+
+    display_draw_rec(0, LAUNCHER_MENU_BAR_Y, SCREEN_WIDTH, 5, 0x0u, 140); // menu bar separator
+    display_draw_rec(selected_x, selected_y, LAUNCHER_ELEMENT_SIZE, LAUNCHER_ELEMENT_SIZE, 0x0u, 20);
+
+    for (int i = 0; i < nlines; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            if (*games_counter >= root.size) return;
+
+            int32_t elem_x = LAUNCHER_MAIN_SECTION_X_PAD + (j * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ELEMENT_PAD));
+            int32_t elem_y = LAUNCHER_MAIN_SECTION_Y_PAD + (i * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ROW_PAD));
+
+            int32_t icon_x = elem_x + (LAUNCHER_ELEMENT_SIZE - default_image.width) / 2;
+            int32_t icon_y = elem_y + (LAUNCHER_ELEMENT_SIZE - default_image.height) / 2;
+
+            display_draw_image(icon_x, icon_y, default_image);
+
+            text_size = display_measure_text(root.games[*games_counter].name, &FiraCodeNerdFont_Reg);
+
+            display_draw_text(elem_x + ((LAUNCHER_ELEMENT_SIZE - text_size.width) / 2),
+                elem_y + LAUNCHER_ELEMENT_SIZE + 2,
+                root.games[*games_counter].name, &FiraCodeNerdFont_Reg, 0x0u, 255);
+
+            (*games_counter)++;
+        }
+    }
+}
+
+static void launcher_init(void) {
+    if (!root.initialized) {
         launcher_index_games("/");
     }
 }
 
 // list dir contents
-FRESULT launcher_index_games(const char *path) {
+static FRESULT launcher_index_games(const char *path) {
     FRESULT res;
     DIR dir;
     FILINFO fno;
@@ -40,8 +173,8 @@ FRESULT launcher_index_games(const char *path) {
 
             if (!(fno.fattrib & AM_SYS)) {  // skip bs
                 if (fno.fattrib & AM_DIR) { // is dir
-                    strncpy((char *)games.games[ndir].name, fno.fname, FF_MAX_LFN);
-                    games.games[ndir].name[FF_MAX_LFN - 1] = '\0'; // always make  sure its null terminated
+                    strncpy((char *)root.games[ndir].name, fno.fname, FF_MAX_LFN);
+                    root.games[ndir].name[FF_MAX_LFN - 1] = '\0'; // always make  sure its null terminated
                     ndir++;
                 } else { // is a file
                     log_printf("%10u %s\r\n", fno.fsize, fno.fname);
@@ -51,8 +184,8 @@ FRESULT launcher_index_games(const char *path) {
         }
         f_closedir(&dir);
         LOG("%d dirs, %d files.\r\n", ndir, nfile);
-        games.size = ndir;
-        games.initialized = true;
+        root.size = ndir;
+        root.initialized = true;
     } else {
         LOG("Failed to open \"%s\". (%u)\n", path, res);
     }
@@ -60,10 +193,10 @@ FRESULT launcher_index_games(const char *path) {
     return res;
 }
 
-void launcher_print_games(void) {
-    if (!games.initialized) return;
+static void launcher_print_games(void) {
+    if (!root.initialized) return;
 
-    for (uint32_t i = 0; i < games.size; ++i) {
-        log_printf("Game [%u]: %s\r\n", i, games.games[i].name);
+    for (uint32_t i = 0; i < root.size; ++i) {
+        log_printf("Game [%u]: %s\r\n", i, root.games[i].name);
     }
 }
