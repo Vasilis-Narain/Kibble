@@ -22,7 +22,7 @@
 #include "laser_shoot.h"
 static Sfx laser;
 
-static Games root;
+static KibbleGames root;
 
 #define LAUNCHER_MENU_BAR_Y 16
 #define LAUNCHER_MAIN_SECTION_X_PAD 16
@@ -40,9 +40,6 @@ static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, b
 void launcher_run(void) {
     launcher_init();
     launcher_print_games();
-
-    // testing (hsouldnt return)
-    loader_call_game();
 
     int32_t selection_x = 0;
     int32_t selection_y = 0;
@@ -78,6 +75,12 @@ void launcher_run(void) {
         int32_t nlines = (root.size + 3) / 3;
 
         launcher_set_selection(&selection_x, &selection_y, &can_move, nlines);
+        const KibbleGame selected_game = root.games[selection_x + 3 * selection_y];
+
+        if (input_is_key_pressed(INPUT_A)) {
+            // TODO(vasilis): launch game
+            loader_call_game(selected_game);
+        }
 
         display_begin_frame();
 

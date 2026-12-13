@@ -9,10 +9,10 @@
 // NOTE(vasilis): just to keep one file for now
 #include "../../game_examples/Pong/kibble_api.h"
 
-#include <stdint.h>
+#include "launcher.h"
 
 #include "ff.h"
 
-FRESULT loader_call_game(void);
+FRESULT loader_call_game(KibbleGame game);
 
 #endif // KIBBLE_LOADER_H

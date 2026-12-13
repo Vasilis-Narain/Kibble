@@ -11,19 +11,20 @@
 #include "ff.h"
 
 #include <stdbool.h>
-#define MAX_GAMES 10
+#define MAX_GAMES 20
 
-// NOTE(vasilis): these two structs are internal only for now. (For the launcher ui)
+// NOTE(vasilis): current convention, will change:
+// Directory name =  Binary name = Game name
 typedef struct {
     char name[FF_MAX_LFN];
-} Game;
+} KibbleGame;
 
 // NOTE(vasilis): perhaps sd det irq could mark !initialized?
 typedef struct {
     bool initialized;
-    Game games[MAX_GAMES]; // store the dir names in the sd (each dir should be a game)
+    KibbleGame games[MAX_GAMES]; // store the dir names in the sd (each dir should be a game)
     uint32_t size;
-} Games;
+} KibbleGames;
 
 void launcher_run(void);
 

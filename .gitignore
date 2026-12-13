@@ -17,6 +17,6 @@ fp-info-cache
 
 # Game examples output files
 game_examples/**/*.o
-game_examples/**/*.elf
 game_examples/**/*.bin
 game_examples/**/*.elf
+game_examples/**/*.map
