@@ -27,17 +27,17 @@ SECTIONS
 
     .data :
     {
-        . = ALIGN(4)
+        . = ALIGN(4);
         *(.data*)
     } > GAME
 
     .bss (NOLOAD) :
     {
-        . = ALIGN(4)
+        . = ALIGN(4);
         __bss_start = .;
         *(.bss*)
         *(COMMON)
-        . = ALIGN(4)
+        . = ALIGN(4);
         __bss_end = .;
     } > GAME
 

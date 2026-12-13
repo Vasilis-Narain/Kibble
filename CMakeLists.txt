@@ -77,6 +77,9 @@ if(CMAKE_CROSSCOMPILING)
 
         # Launcher ui
         src/launcher/launcher.c
+
+        # Loader
+        src/loader/loader.c
     )
     target_sources(handheld PRIVATE ${APP_SRC})
     set_source_files_properties(${APP_SRC} PROPERTIES COMPILE_OPTIONS "-Wextra")
@@ -89,6 +92,7 @@ if(CMAKE_CROSSCOMPILING)
         src/sd_fs
         src/display
         src/launcher
+        src/loader
         utils/
     )
 

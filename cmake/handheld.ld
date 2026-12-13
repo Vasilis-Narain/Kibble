@@ -82,6 +82,9 @@ _enocache = ORIGIN(RAM_NOCACHE) + LENGTH(RAM_NOCACHE);
 _saxi_cached = ORIGIN(RAM);
 _eaxi_cached = ORIGIN(RAM) + LENGTH(RAM);
 
+_game_start = ORIGIN(GAME_REGION);
+_game_end = ORIGIN(GAME_REGION) + LENGTH(GAME_REGION);
+
 /* Define output sections */
 SECTIONS
 {

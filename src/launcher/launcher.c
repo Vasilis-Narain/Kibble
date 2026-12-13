@@ -5,6 +5,7 @@
  */
 
 #include "launcher.h"
+#include "loader.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -39,6 +40,9 @@ static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, b
 void launcher_run(void) {
     launcher_init();
     launcher_print_games();
+
+    // testing (hsouldnt return)
+    loader_call_game();
 
     int32_t selection_x = 0;
     int32_t selection_y = 0;
