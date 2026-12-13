@@ -172,7 +172,8 @@ static void HAL_FMC_MspDeInit(void){
     return;
   }
   FMC_DeInitialized = 1;
-  /* Peripheral clock enable */
+
+  /* Peripheral clock disable */
   __HAL_RCC_FMC_CLK_DISABLE();
 
   /** FMC GPIO Configuration
