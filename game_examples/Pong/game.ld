@@ -1,4 +1,8 @@
-/* game.ld - default linker script */
+/*SPDX-FileCopyrightText: 2026 Vasilis Narain */
+/*                                            */
+/*SPDX-License-Identifier: MIT                */
+/*                                            */
+/* game.ld - default linker script            */
 ENTRY(_game_start)
 
 MEMORY
@@ -29,7 +33,11 @@ SECTIONS
     {
         . = ALIGN(4);
         *(.data*)
+        . = ALIGN(4);
+        __image_end = .;
     } > GAME
+
+    __image_size = __image_end - ORIGIN(GAME);
 
     .bss (NOLOAD) :
     {
