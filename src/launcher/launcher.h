@@ -17,6 +17,7 @@
 // Directory name =  Binary name = Game name
 typedef struct {
     char name[FF_MAX_LFN];
+    char bin_name[FF_MAX_LFN];
 } KibbleGame;
 
 // NOTE(vasilis): perhaps sd det irq could mark !initialized?

@@ -11,15 +11,17 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "stm32h7a3xxq.h"
 
 #include "ff.h"
 #include "display.h"
 #include "launcher.h"
-#include "log.h"
 
+// Linker symbols
 extern uint32_t _game_start[];
 extern uint32_t _game_end[];
+extern uint32_t _game_section_size[];
 
 static const KibbleApi api = {
     .version = 1,
@@ -32,34 +34,39 @@ static const KibbleApi api = {
 static uint8_t *game_dst = (uint8_t *)_game_start;
 
 #define PATH_BUFF_MAX_SIZE (FF_MAX_LFN * 2 + 7) // 7: //.bin\0
+static char path[PATH_BUFF_MAX_SIZE];
 
-FRESULT loader_call_game(KibbleGame game) {
+FRESULT loader_call_game(const KibbleGame *game) {
     FRESULT res;
     FIL fil;
-    int32_t size = 0;
 
-    int32_t n = snprintf(NULL, size, "/%s/%s.bin", game.name, game.name);
-    if (n < 0) {
-        LOG("spooky string stuff\r\n");
-        return FR_INT_ERR;
+    int32_t n = snprintf(path, sizeof(path), "/%s/%s", game->name, game->bin_name);
+    if (n < 0 || n >= (int32_t)sizeof(path)) {
+        return FR_INVALID_NAME;
     }
-    size = n + 1;
-    char buff[size];
-    n = snprintf(buff, size, "/%s/%s.bin", game.name, game.name);
 
-    res = f_open(&fil, (const char *)buff, FA_READ);
+    res = f_open(&fil, (const char *)path, FA_READ);
     if (res != FR_OK) return res;
 
     UINT bytes_read;
-    res = f_read(&fil, game_dst, 1000, &bytes_read);
+    res = f_read(&fil, game_dst, (uint32_t)_game_section_size, &bytes_read);
     if (res != FR_OK) return res;
+
+    res = f_close(&fil);
+    if (res != FR_OK) return res;
+
     const KibbleGameHeader *header = (const KibbleGameHeader *)game_dst;
 
     SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
     SCB_InvalidateICache();
-    __DSB();
 
     header->entry(&api);
+
+    // NOTE(vasilis): if the above returns we clean everything
+    SCB_InvalidateICache();
+    SCB_InvalidateDCache();
+    memset(game_dst, 0, bytes_read);
+    SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
 
     return FR_OK;
 }

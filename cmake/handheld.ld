@@ -84,6 +84,7 @@ _eaxi_cached = ORIGIN(RAM) + LENGTH(RAM);
 
 _game_start = ORIGIN(GAME_REGION);
 _game_end = ORIGIN(GAME_REGION) + LENGTH(GAME_REGION);
+_game_section_size = _game_end - _game_start;
 
 /* Define output sections */
 SECTIONS
