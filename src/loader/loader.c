@@ -25,10 +25,17 @@ extern uint32_t _game_section_size[];
 
 static const KibbleApi api = {
     .version = 1,
+
+    // Input
     .input_poll = input_poll,
     .is_key_pressed = input_is_key_pressed,
+    .get_joy_axis_movement = input_get_joy_axis_movement,
+
+    // Game ctrl
     .game_should_close = loader_game_should_close,
     .close_game = loader_close_game,
+
+    // Drawing
     .begin_frame = display_begin_frame,
     .end_frame = display_end_frame,
     .clear_background = display_clear_background,

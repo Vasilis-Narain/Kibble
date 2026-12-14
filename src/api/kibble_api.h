@@ -14,6 +14,27 @@
 #define KIBBLE_GAME_MAGIC 0x4D47424Bu // NOTE(vasilis): "KBGM" in memory
 #define KIBBLE_API_VERSION 1u
 
+#define SCREEN_WIDTH 320
+#define SCREEN_HEIGHT 240
+
+typedef enum {
+    DISPLAY_INPUT_ARGB4444,
+    DISPLAY_INPUT_RGB565,
+} Display_Image_Format;
+
+// TODO(vasilis): lifetime??
+typedef struct {
+    const uint16_t *data; // ptr to raw arbgb444 data. NOTE(vasilis): Loader should ensure data len = width x height
+    uint16_t width;
+    uint16_t height;
+    Display_Image_Format format;
+} Display_Image_t;
+
+typedef struct {
+    int32_t width;
+    int32_t height;
+} Display_Text_Size;
+
 typedef enum {
     INPUT_A = 0,
     INPUT_X,
@@ -70,6 +91,7 @@ typedef struct {
     // input
     void (*input_poll)(void);
     bool (*is_key_pressed)(BtnInputFlagBit btn);
+    float (*get_joy_axis_movement)(JoyAxis axis);
 
     // game control
     bool (*game_should_close)(void);
