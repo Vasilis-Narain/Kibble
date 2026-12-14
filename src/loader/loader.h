@@ -7,13 +7,14 @@
 #ifndef KIBBLE_LOADER_H
 #define KIBBLE_LOADER_H
 
-// NOTE(vasilis): just to keep one file for now
-#include "../../game_examples/Pong/kibble_api.h"
+#include "kibble_api.h"
 
 #include "launcher.h"
 
 #include "ff.h"
 
+void loader_close_game(void);
+bool loader_game_should_close(void);
 FRESULT loader_call_game(const KibbleGame *game);
 
 #endif // KIBBLE_LOADER_H

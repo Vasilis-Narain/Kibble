@@ -60,6 +60,7 @@ void launcher_run(void) {
     for (;;) {
         input_poll();
 
+#if 0
         if (input_is_key_pressed(INPUT_A)) {
             log_printf("Input A is pressed\r\n");
 
@@ -72,6 +73,7 @@ void launcher_run(void) {
             // NOTE(vasilis): tmp for on-device testing of Sfx system
             audio_play_sfx(laser);
         }
+#endif
 
         int32_t nlines = (root.size + 2) / 3;
 
@@ -157,7 +159,7 @@ static void launcher_render_games(Display_Image_t default_image, uint32_t *games
 
             display_draw_text(elem_x + ((LAUNCHER_ELEMENT_SIZE - text_size.width) / 2),
                 elem_y + LAUNCHER_ELEMENT_SIZE + 2,
-                root.games[*games_counter].name, &FiraCodeNerdFont_Reg, 0x0u, 140);
+                root.games[*games_counter].name, &FiraCodeNerdFont_Reg, 0x0u, 150);
 
             (*games_counter)++;
         }
@@ -170,7 +172,7 @@ static void launcher_init(void) {
     }
 }
 
-static char path_buff[FF_MAX_LFN + 1];
+static char path_buff[FF_MAX_LFN + 2];
 
 static FRESULT launcher_index_games(const char *path) {
     FRESULT res;

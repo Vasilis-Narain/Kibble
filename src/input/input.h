@@ -11,54 +11,7 @@
 #include <stdbool.h>
 #include <assert.h>
 
-typedef enum {
-    INPUT_A = 0,
-    INPUT_X,
-    INPUT_Y,
-    INPUT_B,
-
-    // dpad
-    INPUT_DOWN,
-    INPUT_LEFT,
-    INPUT_UP,
-    INPUT_RIGHT,
-
-    // bumpers
-    INPUT_LB,
-    INPUT_RB,
-
-    // start/select
-    INPUT_START,
-    INPUT_SELECT,
-
-    // joystick select (joystick press)
-    INPUT_JOY_SEL,
-
-    // power
-    INPUT_POWER,
-
-    // number of inputs
-    INPUT_NUMBER,
-} BtnInputFlagBit;
-
-typedef enum {
-    AXIS_X = 0,
-    AXIS_Y,
-    AXIS_NUMBER,
-} JoyAxis;
-
-typedef struct {
-    uint32_t curr;
-    uint32_t last;
-
-    // x, y take values between -1 and 1
-    float joy_x;
-    float joy_y;
-} InputState;
-
-#define BTN_INPUT_MASK(bit_pos) (1u << (bit_pos))
-
-static_assert(INPUT_NUMBER == 14, "InputFlagBit enum must have 14 inputs!");
+#include "kibble_api.h"
 
 // Application api
 void input_joystick_init(void);

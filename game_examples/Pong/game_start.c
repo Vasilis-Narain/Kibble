@@ -8,6 +8,7 @@
 #include "kibble_api.h"
 #include "game_main.h"
 
+// Linker symbols
 extern uint32_t __bss_start[];
 extern uint32_t __bss_end[];
 extern char __image_size[];
@@ -16,9 +17,9 @@ void _game_start(const KibbleApi *api);
 
 __attribute__((section(".game_header"), used))
 const KibbleGameHeader game_header = {
-    .magic = GAME_MAGIC,
-    .version = API_VERSION,
-    .size = (uint32_t)__image_size, // some big number for now
+    .magic = KIBBLE_GAME_MAGIC,
+    .version = KIBBLE_API_VERSION,
+    .size = (uint32_t)__image_size,
     .entry = _game_start,
 };
 

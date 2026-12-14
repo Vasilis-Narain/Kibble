@@ -6,8 +6,7 @@
 
 #include "loader.h"
 
-// NOTE(vasilis): just to keep one file for now
-#include "../../game_examples/Pong/kibble_api.h"
+#include "kibble_api.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +16,7 @@
 #include "ff.h"
 #include "display.h"
 #include "launcher.h"
+#include "input.h"
 
 // Linker symbols
 extern uint32_t _game_start[];
@@ -25,6 +25,10 @@ extern uint32_t _game_section_size[];
 
 static const KibbleApi api = {
     .version = 1,
+    .input_poll = input_poll,
+    .is_key_pressed = input_is_key_pressed,
+    .game_should_close = loader_game_should_close,
+    .close_game = loader_close_game,
     .begin_frame = display_begin_frame,
     .end_frame = display_end_frame,
     .clear_background = display_clear_background,
@@ -33,8 +37,18 @@ static const KibbleApi api = {
 
 static uint8_t *game_dst = (uint8_t *)_game_start;
 
-#define PATH_BUFF_MAX_SIZE (FF_MAX_LFN * 2 + 7) // 7: //.bin\0
+#define PATH_BUFF_MAX_SIZE (FF_MAX_LFN * 2 + 3) // 3 chars: "//\0"
 static char path[PATH_BUFF_MAX_SIZE];
+
+static volatile bool game_closed = true;
+
+void loader_close_game(void) {
+    game_closed = true;
+}
+
+bool loader_game_should_close(void) {
+    return game_closed;
+}
 
 FRESULT loader_call_game(const KibbleGame *game) {
     FRESULT res;
@@ -58,15 +72,21 @@ FRESULT loader_call_game(const KibbleGame *game) {
     const KibbleGameHeader *header = (const KibbleGameHeader *)game_dst;
 
     SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
-    SCB_InvalidateICache();
 
-    header->entry(&api);
+    if (header->magic == KIBBLE_GAME_MAGIC && header->version == KIBBLE_API_VERSION) {
 
-    // NOTE(vasilis): if the above returns we clean everything
-    SCB_InvalidateICache();
-    SCB_InvalidateDCache();
-    memset(game_dst, 0, bytes_read);
-    SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
+        SCB_InvalidateICache();
+        game_closed = false;
+        header->entry(&api);
 
-    return FR_OK;
+        // NOTE(vasilis): if the above returns we clean everything
+        SCB_InvalidateICache();
+        SCB_InvalidateDCache();
+        memset(game_dst, 0, bytes_read);
+        SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
+        return FR_OK;
+    }
+
+    // NOTE(vasilis): this means api version mismatch or bad magic
+    return FR_INVALID_PARAMETER;
 }

@@ -86,6 +86,7 @@ if(CMAKE_CROSSCOMPILING)
 
     target_include_directories(handheld PRIVATE
         src
+        src/api
         src/input
         src/audio
         src/log
