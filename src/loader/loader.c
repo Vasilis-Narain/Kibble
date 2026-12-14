@@ -62,6 +62,9 @@ FRESULT loader_call_game(const KibbleGame *game) {
     res = f_open(&fil, (const char *)path, FA_READ);
     if (res != FR_OK) return res;
 
+    // NOTE(vasilis): Who said we can't have 0 initialised memory?
+    memset(game_dst, 0, (uint32_t)_game_section_size);
+
     UINT bytes_read;
     res = f_read(&fil, game_dst, (uint32_t)_game_section_size, &bytes_read);
     if (res != FR_OK) return res;
@@ -75,15 +78,13 @@ FRESULT loader_call_game(const KibbleGame *game) {
 
     if (header->magic == KIBBLE_GAME_MAGIC && header->version == KIBBLE_API_VERSION) {
 
-        SCB_InvalidateICache();
         game_closed = false;
+        SCB_InvalidateICache();
         header->entry(&api);
 
-        // NOTE(vasilis): if the above returns we clean everything
-        SCB_InvalidateICache();
-        SCB_InvalidateDCache();
-        memset(game_dst, 0, bytes_read);
-        SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
+        // NOTE(vasilis): not strictly necessary (helps me sleep at night)
+        memset(game_dst, 0, (uint32_t)_game_section_size);
+
         return FR_OK;
     }
 
