@@ -44,7 +44,7 @@ void audio_sfx_set_volume(Sfx sfx, float volume) {
 
 // copies into sfx pool and returns handle.
 // Clamps volume in [0,1] and max_instances in (0,max_voices - max_music_voices]
-Sfx audio_sfx_load(const void *pcm, uint32_t len, float volume, uint16_t sample_rate, uint8_t format, uint8_t max_instances) {
+Sfx audio_sfx_load_from_raw_pcm(const void *pcm, uint32_t len, float volume, uint16_t sample_rate, uint8_t format, uint8_t max_instances) {
     if (len == 0 || len > AUDIO_SFX_MAX_SAMPLE_SIZE || sample_rate == 0) {
         return AUDIO_SFX_INVALID;
     }

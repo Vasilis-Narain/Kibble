@@ -25,7 +25,7 @@ TEST_GROUP(audio_sfx_test_group){
 
 // PCM16
 TEST(audio_sfx_test_group, pcm16_load_valid_copies_data_and_fills_desc) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
     CHECK_EQUAL(0, sound);
     const SfxDesc *desc = audio_sfx_get_desc(sound);
     CHECK(desc != NULL);
@@ -38,51 +38,51 @@ TEST(audio_sfx_test_group, pcm16_load_valid_copies_data_and_fills_desc) {
 }
 
 TEST(audio_sfx_test_group, pcm16_load_len_input_zero) {
-    Sfx sound = audio_sfx_load(clip16, 0, 1.0f, 48000u, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, 0, 1.0f, 48000u, SFX_PCM16, 1);
     CHECK_EQUAL(AUDIO_SFX_INVALID, sound);
 }
 
 TEST(audio_sfx_test_group, pcm16_load_invalid_format) {
-    Sfx sound = audio_sfx_load(clip16, 0, 1.0f, 48000u, 7, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, 0, 1.0f, 48000u, 7, 1);
     CHECK_EQUAL(AUDIO_SFX_INVALID, sound);
 }
 
 TEST(audio_sfx_test_group, pcm16_load_invalid_rate) {
-    Sfx sound = audio_sfx_load(clip16, 0, 1.0f, 0, 7, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, 0, 1.0f, 0, 7, 1);
     CHECK_EQUAL(AUDIO_SFX_INVALID, sound);
 }
 
 TEST(audio_sfx_test_group, pcm16_load_len_input_too_big) {
-    Sfx sound = audio_sfx_load(clip16, AUDIO_SFX_MAX_SAMPLE_SIZE + 1, 1.0f, 48000u, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, AUDIO_SFX_MAX_SAMPLE_SIZE + 1, 1.0f, 48000u, SFX_PCM16, 1);
     CHECK_EQUAL(AUDIO_SFX_INVALID, sound);
 }
 
 TEST(audio_sfx_test_group, pcm16_load_too_many) {
     Sfx sound;
     for (size_t i = 0; i < AUDIO_SFX_MAX_NUMBER; ++i) {
-        sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
+        sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
         CHECK_EQUAL(i, sound);
     }
-    sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
+    sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
     CHECK_EQUAL(AUDIO_SFX_INVALID, sound);
 }
 
 TEST(audio_sfx_test_group, pcm16_load_full_reset_load_again) {
     Sfx sound;
     for (size_t i = 0; i < AUDIO_SFX_MAX_NUMBER; ++i) {
-        sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
+        sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
         CHECK_EQUAL(i, sound);
     }
     audio_sfx_reset();
     for (size_t i = 0; i < AUDIO_SFX_MAX_NUMBER; ++i) {
-        sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
+        sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000u, SFX_PCM16, 1);
         CHECK_EQUAL(i, sound);
     }
 }
 
 // PCM8
 TEST(audio_sfx_test_group, pcm8_load_valid_copies_data_and_fills_desc) {
-    Sfx sound = audio_sfx_load(clip8, CLIP8_LEN, 1.0f, 48000u, SFX_PCM8, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip8, CLIP8_LEN, 1.0f, 48000u, SFX_PCM8, 1);
     CHECK_EQUAL(0, sound);
     const SfxDesc *desc = audio_sfx_get_desc(sound);
     CHECK(desc != NULL);
@@ -96,7 +96,7 @@ TEST(audio_sfx_test_group, pcm8_load_valid_copies_data_and_fills_desc) {
 
 // BIGCLIP (size = max pool size)
 TEST(audio_sfx_test_group, bigclip_load_valid) {
-    Sfx sound = audio_sfx_load(big_clip, BIG_CLIP_LEN, 1.0f, 48000u, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(big_clip, BIG_CLIP_LEN, 1.0f, 48000u, SFX_PCM16, 1);
     CHECK_EQUAL(0, sound);
     const SfxDesc *desc = audio_sfx_get_desc(sound);
     CHECK(desc != NULL);
@@ -109,13 +109,13 @@ TEST(audio_sfx_test_group, bigclip_load_valid) {
 }
 
 TEST(audio_sfx_test_group, bigclip_load_then_try_load_more) {
-    Sfx sound = audio_sfx_load(big_clip, BIG_CLIP_LEN, 1.0f, 48000u, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(big_clip, BIG_CLIP_LEN, 1.0f, 48000u, SFX_PCM16, 1);
     CHECK_EQUAL(0, sound);
-    sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
+    sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
     CHECK_EQUAL(AUDIO_SFX_INVALID, sound);
 }
 
 TEST(audio_sfx_test_group, bigclip_load_len_input_max) {
-    Sfx sound = audio_sfx_load(big_clip,  AUDIO_SFX_MAX_SAMPLE_SIZE, 1.0f, 48000u, SFX_PCM8, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(big_clip,  AUDIO_SFX_MAX_SAMPLE_SIZE, 1.0f, 48000u, SFX_PCM8, 1);
     CHECK_EQUAL(0, sound);
 }

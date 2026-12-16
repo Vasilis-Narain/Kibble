@@ -48,7 +48,7 @@ void launcher_run(void) {
     bool can_move = true;
 
     // NOTE(vasilis): Test data
-    laser = audio_sfx_load(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
+    laser = audio_sfx_load_from_raw_pcm(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
 
     Display_Image_t default_image = (Display_Image_t){
         .data = test_icon,

@@ -17,7 +17,7 @@ typedef uint16_t Sfx;
 typedef uint16_t VoiceHandle;
 
 void audio_init(void);
-Sfx audio_sfx_load(const void *pcm, uint32_t len, float volume, uint16_t sample_rate, uint8_t format, uint8_t max_instances);
+Sfx audio_sfx_load_from_raw_pcm(const void *pcm, uint32_t len, float volume, uint16_t sample_rate, uint8_t format, uint8_t max_instances);
 void audio_sfx_reset(void);
 
 VoiceHandle audio_play_sfx(Sfx sfx);
