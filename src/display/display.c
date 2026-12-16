@@ -71,7 +71,6 @@ static Display_Clip_Rect display_clip_src(int32_t x, int32_t y, int32_t w, int32
     return result;
 }
 
-// NOTE(vasilis): with blend == true, colour c is treated as ARGB4444
 void display_draw_rec(int32_t x, int32_t y, uint32_t w, uint32_t h, uint16_t c, uint8_t alpha) {
     if (x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT || (x + w) <= 0 || (y + h) <= 0) {
         return; // not visible

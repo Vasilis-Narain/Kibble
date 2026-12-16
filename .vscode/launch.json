@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug handheld (ST-LINK)",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "openocd",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/build/Debug/handheld.elf",
+      "configFiles": ["interface/stlink.cfg", "target/stm32h7x.cfg"],
+      "runToEntryPoint": "main",
+      "gdbPath": "gdb",
+      "rtos": "FreeRTOS",
+      "svdFile": "/opt/stm32cubeprog/SVD/STM32H7A3x.svd",
+      "liveWatch": {
+        "enabled": true,
+        "samplesPerSecond": 4
+      },
+      "preLaunchTask": "CMake: build",
+      "postLaunchCommands": [
+        "add-symbol-file ${workspaceFolder}/game_examples/Pong/pong.elf"
+      ]
+    }
+  ]
+}

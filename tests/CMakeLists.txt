@@ -28,6 +28,7 @@ function(add_module_test module)
     target_include_directories(${module}_tests PRIVATE 
         ${PROJECT_SOURCE_DIR}/src/${module}
         ${PROJECT_SOURCE_DIR}/src
+        ${PROJECT_SOURCE_DIR}/src/api
     )
     target_link_libraries(${module}_tests PRIVATE CppUTest CppUTestExt)
 

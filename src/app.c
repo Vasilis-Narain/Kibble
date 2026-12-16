@@ -49,8 +49,6 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
     }
 }
 
-extern Games games;
-
 static void frame_loop(void *pvParameters) {
     (void)pvParameters;
     HAL_GPIO_WritePin(PWR_LED_GPIO_Port, PWR_LED_Pin, GPIO_PIN_SET);

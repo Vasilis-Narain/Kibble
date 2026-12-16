@@ -77,18 +77,23 @@ if(CMAKE_CROSSCOMPILING)
 
         # Launcher ui
         src/launcher/launcher.c
+
+        # Loader
+        src/loader/loader.c
     )
     target_sources(handheld PRIVATE ${APP_SRC})
     set_source_files_properties(${APP_SRC} PROPERTIES COMPILE_OPTIONS "-Wextra")
 
     target_include_directories(handheld PRIVATE
         src
+        src/api
         src/input
         src/audio
         src/log
         src/sd_fs
         src/display
         src/launcher
+        src/loader
         utils/
     )
 

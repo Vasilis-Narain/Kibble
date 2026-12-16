@@ -197,10 +197,10 @@ void display_dma2d_ll_blend_a8(const uint8_t *src, Display_Clip_Rect clipped, ui
     uint32_t colour_mode;
     if (src != NULL) {
         input_mode = DMA2D_M2M_BLEND;
-        colour_mode = (DMA2D_INPUT_A8) | (DMA2D_COMBINE_ALPHA << DMA2D_FGPFCCR_AM_Pos) | ((uint32_t)alpha << DMA2D_BGPFCCR_ALPHA_Pos);
+        colour_mode = (DMA2D_INPUT_A8) | (DMA2D_COMBINE_ALPHA << DMA2D_FGPFCCR_AM_Pos) | ((uint32_t)alpha << DMA2D_FGPFCCR_ALPHA_Pos);
     } else {
         input_mode = DMA2D_M2M_BLEND_FG;
-        colour_mode = (DMA2D_INPUT_A8) | (DMA2D_REPLACE_ALPHA << DMA2D_FGPFCCR_AM_Pos) | ((uint32_t)alpha << DMA2D_BGPFCCR_ALPHA_Pos);
+        colour_mode = (DMA2D_INPUT_A8) | (DMA2D_REPLACE_ALPHA << DMA2D_FGPFCCR_AM_Pos) | ((uint32_t)alpha << DMA2D_FGPFCCR_ALPHA_Pos);
     }
 
     // Set colours
