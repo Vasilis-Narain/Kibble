@@ -20,7 +20,7 @@ def image_to_l8(path, out_path, name):
     raw_palette = quantized.getpalette(rawmode="RGBA")
     num_entries = len(raw_palette) // 4
     
-    # ARGB8888 0xAARRGGBB
+    # ARGB8888: 0xAARRGGBB
     clut = []
     for i in range(num_entries):
         r, g, b, a = raw_palette[i * 4 : i*4 + 4]
@@ -28,6 +28,10 @@ def image_to_l8(path, out_path, name):
         clut.append(argb8888)
 
     with open(out_path, "w", encoding="utf-8") as f:
+        #REUSE-IgnoreStart
+        f.write("/*\n * SPDX-FileCopyrightText: 2026  Vasilis Narain\n")
+        f.write(" *\n * SPDX-License-Identifier: MIT\n */\n")
+        #REUSE-IgnoreEnd 
         f.write(f"#ifndef {name.upper()}_H\n#define {name.upper()}_H\n\n")
 
         f.write(f"#include <stdint.h>\n\n")
