@@ -9,6 +9,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "icon_l8.h"
+
 #define PLAYER_WIDTH 10
 #define PLAYER_HEIGHT 50
 #define SPEED 5
@@ -34,6 +36,13 @@ typedef struct {
     Point max;
 } AABB;
 
+static Display_Image_t img = {
+    .data = icon_l8_data,
+    .width = ICON_L8_WIDTH,
+    .height = ICON_L8_HEIGHT,
+    .format = DISPLAY_INPUT_L8,
+};
+
 static bool rect_collision(AABB a, AABB b);
 
 void game_main(const KibbleApi *api) {
@@ -58,6 +67,8 @@ void game_main(const KibbleApi *api) {
         .w = BALL_WIDTH,
         .h = BALL_HEIGHT,
     };
+
+    api->set_clut(icon_l8_clut, 255);
 
     while (!api->game_should_close()) {
         api->input_poll();
@@ -139,6 +150,7 @@ void game_main(const KibbleApi *api) {
         api->draw_rec(enemy.x, enemy.y, enemy.w, enemy.h, 0xFFFFu, 255);     // enemy
 
         api->draw_rec(ball.x, ball.y, ball.w, ball.h, 0xFFFFu, 255); // ball
+        api->draw_image(100, 100, img);
 
         api->end_frame();
     }

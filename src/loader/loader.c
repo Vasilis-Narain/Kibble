@@ -40,6 +40,8 @@ static const KibbleApi api = {
     .end_frame = display_end_frame,
     .clear_background = display_clear_background,
     .draw_rec = display_draw_rec,
+    .draw_image = display_draw_image,
+    .set_clut = display_dma2d_ll_set_clut,
 };
 
 static uint8_t *game_dst = (uint8_t *)_game_start;

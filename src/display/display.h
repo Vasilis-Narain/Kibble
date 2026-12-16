@@ -26,4 +26,7 @@ void display_init(void);
 void display_set_brightness(float brightness);
 void te_irq_callback(void);
 
+// tmp
+void display_dma2d_ll_set_clut(const uint32_t *clut, uint32_t size);
+
 #endif // KIBBLE_DISPLAY_H

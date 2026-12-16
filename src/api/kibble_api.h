@@ -20,11 +20,12 @@
 typedef enum {
     DISPLAY_INPUT_ARGB4444,
     DISPLAY_INPUT_RGB565,
+    DISPLAY_INPUT_L8,
 } Display_Image_Format;
 
 // TODO(vasilis): lifetime??
 typedef struct {
-    const uint16_t *data; // ptr to raw arbgb444 data. NOTE(vasilis): Loader should ensure data len = width x height
+    const void *data; // NOTE(vasilis): Loader should ensure data len = width x height
     uint16_t width;
     uint16_t height;
     Display_Image_Format format;
@@ -102,6 +103,8 @@ typedef struct {
     void (*end_frame)(void);
     void (*clear_background)(uint16_t colour);
     void (*draw_rec)(int32_t x, int32_t y, uint32_t w, uint32_t h, uint16_t colour, uint8_t alpha);
+    void (*draw_image)(int32_t x, int32_t y, Display_Image_t image);
+    void (*set_clut)(const uint32_t *clut, uint32_t size);
 } KibbleApi;
 
 typedef struct {
