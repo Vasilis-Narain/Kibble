@@ -20,3 +20,6 @@ game_examples/**/*.o
 game_examples/**/*.bin
 game_examples/**/*.elf
 game_examples/**/*.map
+
+# L8 Converted Assets
+*.kbim

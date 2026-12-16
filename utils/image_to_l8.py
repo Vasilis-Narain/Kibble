@@ -9,6 +9,9 @@ import os
 from PIL import Image
 import  numpy as np
 
+magic = 0x4d49424b # KBIM in memory
+version = 1
+
 def image_to_l8(path, out_path, name):
     img = Image.open(path).convert("RGBA")
     w, h = img.size
@@ -42,16 +45,23 @@ def image_to_l8(path, out_path, name):
 
         #write clut
         f.write(f"const uint32_t {name}_clut[] = {{\n")
-        f.write(", ".join(str(clut[i]) for i in range(len(clut))))
+        f.write(", ".join(str(hex(clut[i])) + 'u' for i in range(len(clut))))
         f.write("};\n\n")
 
         #write data
         flat = indeces.flatten()
         f.write(f"const uint8_t {name}_data[] = {{\n")
-        f.write(", ".join(str(flat[i]) for i in range(len(flat))))
+        f.write(", ".join(str(hex(flat[i])) + 'u' for i in range(len(flat))))
         f.write("};\n\n")
 
         f.write(f"#endif // {name.upper()}_H")
+
+    with open(name + ".kbim", 'wb') as f:
+        f.write((magic).to_bytes(4, "little"))
+        f.write((version).to_bytes(4, "little"))
+        f.write((w).to_bytes(4, "little"))
+        f.write((h).to_bytes(4, "little"))
+        f.write(flat.astype('<i4').tobytes())
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Convert Image to STM32 DMA2D L8 C Header")
