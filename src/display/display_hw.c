@@ -195,7 +195,7 @@ void display_dma2d_ll_set_clut(const uint32_t *clut, uint32_t size) {
     dma2d_busy = 1;
 
     DMA2D->FGCMAR = (uint32_t)clut;
-    DMA2D->FGPFCCR = (DMA2D_INPUT_ARGB8888 << DMA2D_FGPFCCR_CCM_Pos) | (size << DMA2D_FGPFCCR_CS_Pos);
+    DMA2D->FGPFCCR = (DMA2D_INPUT_ARGB8888 << DMA2D_FGPFCCR_CCM_Pos) | ((size - 1) << DMA2D_FGPFCCR_CS_Pos);
 
     __DSB();
     DMA2D->CR = DMA2D_CR_CTCIE | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_CAEIE;

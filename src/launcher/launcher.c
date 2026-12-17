@@ -25,6 +25,13 @@
 #include "mem_sections.h"
 static Sfx laser;
 
+static const Display_Image_t default_image = (Display_Image_t){
+    .data = test_icon,
+    .height = 16,
+    .width = 16,
+    .format = DISPLAY_INPUT_RGB565,
+};
+
 #define PATH_BUFF_MAX_SIZE (FF_MAX_LFN * 2 + 3) // 3 chars: "//\0"
 static AXI_BSS KibbleGames root;
 static bool launcher_initialised;
@@ -40,7 +47,7 @@ static char scratch_path[PATH_BUFF_MAX_SIZE];
 static void launcher_print_games(void);
 static FRESULT launcher_index_games(const char *path);
 static void launcher_init(void);
-static void launcher_render_games(Display_Image_t default_image, uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y);
+static void launcher_render_games(uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y);
 static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, bool *can_move, int32_t nlines);
 
 void launcher_run(void) {
@@ -54,13 +61,6 @@ void launcher_run(void) {
 
     // NOTE(vasilis): Test data
     laser = audio_sfx_load_from_raw_pcm(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
-
-    Display_Image_t default_image = (Display_Image_t){
-        .data = test_icon,
-        .height = 16,
-        .width = 16,
-        .format = DISPLAY_INPUT_RGB565,
-    };
 
     for (;;) {
         input_poll();
@@ -83,7 +83,7 @@ void launcher_run(void) {
 
         display_clear_background(0xFFFF);
 
-        launcher_render_games(default_image, &games_counter, selection_x, selection_y);
+        launcher_render_games(&games_counter, selection_x, selection_y);
 
         display_end_frame();
     }
@@ -120,7 +120,7 @@ static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, b
     }
 }
 
-static void launcher_render_games(Display_Image_t default_image, uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y) {
+static void launcher_render_games(uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y) {
     if (root.size == 0) return;
 
     Display_Text_Size text_size;
@@ -137,7 +137,14 @@ static void launcher_render_games(Display_Image_t default_image, uint32_t *games
         for (int j = 0; j < 3; ++j) {
             if (*games_counter >= root.size) return;
             KibbleGame *game = &root.games[*games_counter];
-            Display_Image_t *icon = (game->has_icon) ? &game->icon : &default_image;
+
+            const Display_Image_t *icon;
+            if (game->has_icon) {
+                icon = &game->icon;
+                display_dma2d_ll_set_clut(game->icon_clut, sizeof(game->icon_clut) / sizeof(*game->icon_clut));
+            } else {
+                icon = &default_image;
+            }
 
             int32_t elem_x = LAUNCHER_MAIN_SECTION_X_PAD + (j * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ELEMENT_PAD));
             int32_t elem_y = LAUNCHER_MAIN_SECTION_Y_PAD + (i * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ROW_PAD));
