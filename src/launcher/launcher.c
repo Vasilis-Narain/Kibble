@@ -136,20 +136,22 @@ static void launcher_render_games(Display_Image_t default_image, uint32_t *games
     for (int i = 0; i < nlines; ++i) {
         for (int j = 0; j < 3; ++j) {
             if (*games_counter >= root.size) return;
+            KibbleGame *game = &root.games[*games_counter];
+            Display_Image_t *icon = (game->has_icon) ? &game->icon : &default_image;
 
             int32_t elem_x = LAUNCHER_MAIN_SECTION_X_PAD + (j * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ELEMENT_PAD));
             int32_t elem_y = LAUNCHER_MAIN_SECTION_Y_PAD + (i * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ROW_PAD));
 
-            int32_t icon_x = elem_x + (LAUNCHER_ELEMENT_SIZE - default_image.width) / 2;
-            int32_t icon_y = elem_y + (LAUNCHER_ELEMENT_SIZE - default_image.height) / 2;
+            int32_t icon_x = elem_x + (LAUNCHER_ELEMENT_SIZE - icon->width) / 2;
+            int32_t icon_y = elem_y + (LAUNCHER_ELEMENT_SIZE - icon->height) / 2;
 
-            display_draw_image(icon_x, icon_y, default_image);
+            display_draw_image(icon_x, icon_y, *icon);
 
-            text_size = display_measure_text(root.games[*games_counter].name, &FiraCodeNerdFont_Reg);
+            text_size = display_measure_text(game->name, &FiraCodeNerdFont_Reg);
 
             display_draw_text(elem_x + ((LAUNCHER_ELEMENT_SIZE - text_size.width) / 2),
                 elem_y + LAUNCHER_ELEMENT_SIZE + 2,
-                root.games[*games_counter].name, &FiraCodeNerdFont_Reg, 0x0u, 150);
+                game->name, &FiraCodeNerdFont_Reg, 0x0u, 150);
 
             (*games_counter)++;
         }
@@ -308,6 +310,7 @@ static FRESULT launcher_index_games(const char *path) {
                                 game->icon.data = game->icon_pixels;
                                 game->icon.width = kbim_header.w;
                                 game->icon.height = kbim_header.h;
+                                if (kbim_header.format != DISPLAY_INPUT_L8) break;
                                 game->icon.format = kbim_header.format;
 
                                 res = f_close(&scratch_fil);
