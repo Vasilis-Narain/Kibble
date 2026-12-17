@@ -12,7 +12,15 @@ import numpy as np
 
 IMAGE_MAGIC = 0x4d49424b    # KBIM in memory
 PALETTE_MAGIC = 0x4c50424b  # KBPL in memory
-VERSION = 1
+IMAGE_VERSION = 1 
+PALETTE_VERSION = 1
+
+# .kbim format codes. Must match Display_Image_Format in display.h.
+FORMAT_ARGB4444 = 0
+FORMAT_RGB565 = 1
+FORMAT_L8 = 2
+
+COMPRESSION_NONE = 0
 
 def png_palette(img):
     """(r, g, b, a) entries of a mode-"P" image, alpha taken from its tRNS chunk."""
@@ -154,54 +162,69 @@ def write_array(f, ctype, cname, values):
     f.write("};\n\n")
 
 
-def write_image(indices, clut, out_path, name):
+def write_image(indices, clut, out_base, name, header):
+    """Pixels are stored column-major (x * height + y) to match the transposed framebuffer."""
     h, w = indices.shape
-    flat = indices.astype(np.uint8).flatten()
+    flat = indices.astype(np.uint8).T.flatten()
 
-    with open(out_path, "w", encoding="utf-8") as f:
-        write_preamble(f, name)
-        f.write(f"#define {name.upper()}_WIDTH {w}\n")
-        f.write(f"#define {name.upper()}_HEIGHT {h}\n\n")
-        if clut is not None:  # only when the palette was extracted from this image
+    if header:
+        with open(out_base + ".h", "w", encoding="utf-8") as f:
+            write_preamble(f, name)
+            f.write(f"#define {name.upper()}_WIDTH {w}\n")
+            f.write(f"#define {name.upper()}_HEIGHT {h}\n\n")
+            if clut is not None:  # only when the palette was extracted from this image
+                write_array(f, "uint32_t", f"{name}_clut", clut)
+            write_array(f, "uint8_t", f"{name}_data", flat)
+            f.write(f"#endif // {name.upper()}_H\n")
+
+    with open(out_base + ".kbim", "wb") as f:
+        f.write(struct.pack("<6I", IMAGE_MAGIC, IMAGE_VERSION, w, h, FORMAT_L8, COMPRESSION_NONE))
+        f.write(flat.tobytes())
+
+
+def write_palette(clut, out_base, name, header):
+    if header:
+        with open(out_base + ".h", "w", encoding="utf-8") as f:
+            write_preamble(f, name)
+            f.write(f"#define {name.upper()}_SIZE {len(clut)}\n\n")
             write_array(f, "uint32_t", f"{name}_clut", clut)
-        write_array(f, "uint8_t", f"{name}_data", flat)
-        f.write(f"#endif // {name.upper()}_H\n")
-
-    with open(os.path.splitext(out_path)[0] + ".kbim", "wb") as f:
-        f.write(struct.pack("<4I", IMAGE_MAGIC, VERSION, w, h))
-        f.write(flat.tobytes()) 
-
-
-def write_palette(clut, out_base):
-    name = os.path.basename(out_base)
-    with open(out_base + ".h", "w", encoding="utf-8") as f:
-        write_preamble(f, name)
-        f.write(f"#define {name.upper()}_SIZE {len(clut)}\n\n")
-        write_array(f, "uint32_t", f"{name}_clut", clut)
-        f.write(f"#endif // {name.upper()}_H\n")
+            f.write(f"#endif // {name.upper()}_H\n")
 
     with open(out_base + ".kbpal", "wb") as f:
-        f.write(struct.pack("<3I", PALETTE_MAGIC, VERSION, len(clut)))
+        f.write(struct.pack("<3I", PALETTE_MAGIC, PALETTE_VERSION, len(clut)))
         f.write(struct.pack(f"<{len(clut)}I", *clut))
 
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description="Convert Image to STM32 DMA2D L8 C Header")
+    p = argparse.ArgumentParser(
+        description="Convert an image to DMA2D L8 (.kbim, column-major), optionally with a C header.",
+        epilog="Image only: writes <OUT>.kbim + <OUT>.kbpal (palette extracted from the image). "
+               "Image + --palette: writes <OUT>.kbim, indexed into the shared palette. "
+               "--palette only: converts the shared palette to <OUT>.kbpal.")
     p.add_argument("img", nargs="?", help="Path to image file")
-    p.add_argument("--out", default=None, help="Output .h file path (.kbim goes next to it)")
-    p.add_argument("--name", default=None, help="C variable prefix")
+    p.add_argument("--out", default=None,
+                   help="Output base path, extension ignored. Default: <name> with an image, "
+                        "else the palette's file name")
+    p.add_argument("--name", default=None, help="C variable prefix (default: base name of --out)")
+    p.add_argument("--header", "--generate-header", action="store_true",
+                   help="Also write <OUT>.h")
     p.add_argument("--palette", help="Shared palette (.gpl, .hex, .png). Omit to extract one per image")
-    p.add_argument("--palette-out", help="Also write the palette as <PATH>.h and <PATH>.kbpal")
     p.add_argument("--transparent-index", default="append",
                    help="Palette index used for transparent pixels: 'append' adds a transparent "
                         "entry after the last colour (default), N uses existing index N, -1 for none")
     args = p.parse_args()
 
-    if args.img is None and not args.palette_out:
-        p.error("nothing to do: give an image, --palette-out, or both")
-    if args.palette_out and not args.palette:
-        p.error("--palette-out needs --palette")
+    if args.img is None and not args.palette:
+        p.error("nothing to do: give an image, --palette, or both")
+
+    if args.out:
+        out = os.path.splitext(args.out)[0]
+    elif args.img:
+        out = args.name or "test"
+    else:
+        out = os.path.splitext(os.path.basename(args.palette))[0]
+    name = args.name or os.path.basename(out)
 
     palette = None
     tidx = -1
@@ -220,17 +243,17 @@ if __name__ == "__main__":
                 p.error("--transparent-index must be 'append' or an integer")
             if not -1 <= tidx < len(palette):
                 p.error(f"--transparent-index must be 'append' or -1..{len(palette) - 1}")
-        if args.palette_out:
-            write_palette(to_clut(palette, tidx), args.palette_out)
+        if args.img is None:  # palette-only conversion
+            write_palette(to_clut(palette, tidx), out, name, args.header)
 
     if args.img:
-        name = args.name or "test"
-        out = args.out or f"{name}.h"
         img = Image.open(args.img)
         if palette is None:
             indices, clut = quantize(img)
+            # the image .h already carries <name>_clut, so no separate palette .h
+            write_palette(clut, out, name, header=False)
         elif img.mode == "P":
             indices, clut = map_indexed(img, palette, tidx, args.img), None
         else:
             indices, clut = map_rgba(img, palette, tidx, args.img), None
-        write_image(indices, clut, out, name)
+        write_image(indices, clut, out, name, args.header)

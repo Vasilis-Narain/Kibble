@@ -59,9 +59,10 @@ bool loader_game_should_close(void) {
     return game_closed;
 }
 
+static FIL fil;
+
 FRESULT loader_call_game(const KibbleGame *game) {
     FRESULT res;
-    FIL fil;
 
     int32_t n = snprintf(path, sizeof(path), "/%s/%s", game->name, game->bin_name);
     if (n < 0 || n >= (int32_t)sizeof(path)) {
