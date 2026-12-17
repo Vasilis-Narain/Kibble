@@ -14,8 +14,6 @@ IMAGE_MAGIC = 0x4d49424b    # KBIM in memory
 PALETTE_MAGIC = 0x4c50424b  # KBPL in memory
 VERSION = 1
 
-
-
 def png_palette(img):
     """(r, g, b, a) entries of a mode-"P" image, alpha taken from its tRNS chunk."""
     rgb = img.getpalette()
