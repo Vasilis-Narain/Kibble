@@ -104,6 +104,8 @@ typedef struct {
     void (*clear_background)(uint16_t colour);
     void (*draw_rec)(int32_t x, int32_t y, uint32_t w, uint32_t h, uint16_t colour, uint8_t alpha);
     void (*draw_image)(int32_t x, int32_t y, Display_Image_t image);
+
+    // tmp
     void (*set_clut)(const uint32_t *clut, uint32_t size);
 } KibbleApi;
 
