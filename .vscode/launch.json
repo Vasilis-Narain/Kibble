@@ -19,7 +19,7 @@
       },
       "preLaunchTask": "CMake: build",
       "postLaunchCommands": [
-        "add-symbol-file ${workspaceFolder}/game_examples/Pong/pong.elf"
+        "add-symbol-file ${workspaceFolder}/game_examples/G1/skibidi.elf"
       ]
     }
   ]

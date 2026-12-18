@@ -5,6 +5,7 @@
  */
 
 #include "launcher.h"
+#include "kibble_api.h"
 #include "loader.h"
 
 #include <stdint.h>
@@ -21,9 +22,20 @@
 // TODO(vasilis): temp
 #include "test_icon.h"
 #include "laser_shoot.h"
+#include "mem_sections.h"
 static Sfx laser;
 
-static KibbleGames root;
+static const Display_Image_t default_image = (Display_Image_t){
+    .data = test_icon,
+    .height = 16,
+    .width = 16,
+    .format = DISPLAY_INPUT_RGB565,
+};
+
+#define PATH_BUFF_MAX_SIZE (FF_MAX_LFN * 2 + 3) // 3 chars: "//\0"
+static AXI_BSS KibbleGames root;
+static bool launcher_initialised;
+static char scratch_path[PATH_BUFF_MAX_SIZE];
 
 #define LAUNCHER_MENU_BAR_Y 16
 #define LAUNCHER_MAIN_SECTION_X_PAD 16
@@ -35,7 +47,7 @@ static KibbleGames root;
 static void launcher_print_games(void);
 static FRESULT launcher_index_games(const char *path);
 static void launcher_init(void);
-static void launcher_render_games(Display_Image_t default_image, uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y);
+static void launcher_render_games(uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y);
 static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, bool *can_move, int32_t nlines);
 
 void launcher_run(void) {
@@ -48,32 +60,10 @@ void launcher_run(void) {
     bool can_move = true;
 
     // NOTE(vasilis): Test data
-    laser = audio_sfx_load(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
-
-    Display_Image_t default_image = (Display_Image_t){
-        .data = test_icon,
-        .height = 16,
-        .width = 16,
-        .format = DISPLAY_INPUT_RGB565,
-    };
+    laser = audio_sfx_load_from_raw_pcm(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
 
     for (;;) {
         input_poll();
-
-#if 0
-        if (input_is_key_pressed(INPUT_A)) {
-            log_printf("Input A is pressed\r\n");
-
-            // NOTE(vasilis): tmp for on-device testing of Sfx system
-            audio_play_sfx(laser);
-        }
-        if (input_is_key_pressed(INPUT_JOY_SEL)) {
-            log_printf("Input JOY_SEL is pressed\r\n");
-
-            // NOTE(vasilis): tmp for on-device testing of Sfx system
-            audio_play_sfx(laser);
-        }
-#endif
 
         int32_t nlines = (root.size + 2) / 3;
 
@@ -93,7 +83,7 @@ void launcher_run(void) {
 
         display_clear_background(0xFFFF);
 
-        launcher_render_games(default_image, &games_counter, selection_x, selection_y);
+        launcher_render_games(&games_counter, selection_x, selection_y);
 
         display_end_frame();
     }
@@ -130,7 +120,7 @@ static void launcher_set_selection(int32_t *selection_x, int32_t *selection_y, b
     }
 }
 
-static void launcher_render_games(Display_Image_t default_image, uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y) {
+static void launcher_render_games(uint32_t *games_counter, uint32_t selection_x, uint32_t selection_y) {
     if (root.size == 0) return;
 
     Display_Text_Size text_size;
@@ -146,20 +136,29 @@ static void launcher_render_games(Display_Image_t default_image, uint32_t *games
     for (int i = 0; i < nlines; ++i) {
         for (int j = 0; j < 3; ++j) {
             if (*games_counter >= root.size) return;
+            KibbleGame *game = &root.games[*games_counter];
+
+            const Display_Image_t *icon;
+            if (game->has_icon) {
+                icon = &game->icon;
+                display_dma2d_ll_set_clut(game->icon_clut, sizeof(game->icon_clut) / sizeof(*game->icon_clut));
+            } else {
+                icon = &default_image;
+            }
 
             int32_t elem_x = LAUNCHER_MAIN_SECTION_X_PAD + (j * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ELEMENT_PAD));
             int32_t elem_y = LAUNCHER_MAIN_SECTION_Y_PAD + (i * (LAUNCHER_ELEMENT_SIZE + LAUNCHER_INTRA_ROW_PAD));
 
-            int32_t icon_x = elem_x + (LAUNCHER_ELEMENT_SIZE - default_image.width) / 2;
-            int32_t icon_y = elem_y + (LAUNCHER_ELEMENT_SIZE - default_image.height) / 2;
+            int32_t icon_x = elem_x + (LAUNCHER_ELEMENT_SIZE - icon->width) / 2;
+            int32_t icon_y = elem_y + (LAUNCHER_ELEMENT_SIZE - icon->height) / 2;
 
-            display_draw_image(icon_x, icon_y, default_image);
+            display_draw_image(icon_x, icon_y, *icon);
 
-            text_size = display_measure_text(root.games[*games_counter].name, &FiraCodeNerdFont_Reg);
+            text_size = display_measure_text(game->name, &FiraCodeNerdFont_Reg);
 
             display_draw_text(elem_x + ((LAUNCHER_ELEMENT_SIZE - text_size.width) / 2),
                 elem_y + LAUNCHER_ELEMENT_SIZE + 2,
-                root.games[*games_counter].name, &FiraCodeNerdFont_Reg, 0x0u, 150);
+                game->name, &FiraCodeNerdFont_Reg, 0x0u, 150);
 
             (*games_counter)++;
         }
@@ -167,17 +166,23 @@ static void launcher_render_games(Display_Image_t default_image, uint32_t *games
 }
 
 static void launcher_init(void) {
-    if (!root.initialized) {
+    if (!launcher_initialised) {
+        memset(&root, 0, sizeof(root));
         launcher_index_games("/");
+        launcher_initialised = true;
     }
 }
 
 static char path_buff[FF_MAX_LFN + 2];
 
+static DIR dir;
+static FILINFO fno;
+static DIR game_dir;
+static FILINFO game_fno;
+static FIL scratch_fil;
+
 static FRESULT launcher_index_games(const char *path) {
     FRESULT res;
-    DIR dir;
-    FILINFO fno;
     int32_t nfile;
     int32_t ndir;
 
@@ -203,9 +208,11 @@ static FRESULT launcher_index_games(const char *path) {
                 sprintf(path_buff, "/%s", fno.fname);
 
                 // open game dir
-                DIR game_dir;
-                FILINFO game_fno;
                 res = f_opendir(&game_dir, path_buff);
+                bool bin_found = false;
+                bool icon_clut_found = false;
+                bool icon_data_found = false;
+                bool game_found = false;
                 if (res == FR_OK) {
                     for (;;) {
                         res = f_readdir(&game_dir, &game_fno);
@@ -216,17 +223,50 @@ static FRESULT launcher_index_games(const char *path) {
 
                         if (!(game_fno.fattrib & AM_DIR)) {
                             int32_t len = strlen(game_fno.fname);
-                            if (len < 5 || strcmp(&game_fno.fname[len - 4], ".bin") != 0) continue;
+                            if (!game_found) {
+                                // register game name
+                                game_found = true;
+                                strncpy((char *)root.games[ndir].name, fno.fname, FF_MAX_LFN);
+                                root.games[ndir].name[FF_MAX_LFN - 1] = '\0';
+                                ndir++;
+                            }
+                            KibbleGame *game = &root.games[ndir - 1];
 
-                            // register game name
-                            strncpy((char *)root.games[ndir].name, fno.fname, FF_MAX_LFN);
-                            root.games[ndir].name[FF_MAX_LFN - 1] = '\0';
+                            if (!(len < 5) && !bin_found && strcmp(&game_fno.fname[len - 4], ".bin") == 0) {
+                                // register binary name
+                                bin_found = true;
+                                strncpy((char *)game->bin_name, game_fno.fname, FF_MAX_LFN);
+                                game->bin_name[FF_MAX_LFN - 1] = '\0';
+                            }
 
-                            // register binary name
-                            strncpy((char *)root.games[ndir].bin_name, game_fno.fname, FF_MAX_LFN);
-                            root.games[ndir].bin_name[FF_MAX_LFN - 1] = '\0';
-                            ndir++;
-                            break;
+                            if (!(len < 6) && !icon_clut_found && strcmp(&game_fno.fname[len - 6], ".kbpal") == 0) {
+                                int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
+                                if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
+                                    continue;
+                                }
+                                res = loader_load_kbpal(&scratch_fil, scratch_path, game->icon_clut);
+                                if (res != FR_OK) continue;
+                                icon_clut_found = true;
+                            }
+
+                            if (!(len < 5) && !icon_data_found && strcmp(&game_fno.fname[len - 5], ".kbim") == 0) {
+                                int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
+                                if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
+                                    continue;
+                                }
+
+                                res = loader_load_kbim(&scratch_fil, scratch_path, game->icon_pixels, &game->icon);
+                                if (res != FR_OK) continue;
+                                icon_data_found = true;
+                            }
+
+                            if (icon_clut_found && icon_data_found) {
+                                game->has_icon = true;
+                            }
+
+                            if (game_found && bin_found && icon_clut_found && icon_data_found) {
+                                break;
+                            }
                         }
                     }
                     f_closedir(&game_dir);
