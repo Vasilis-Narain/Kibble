@@ -8,6 +8,7 @@ audio_samples/audio_wav_parser
 *.ilk
 *.pdb
 *.png
+*.gpl
 
 # KiCad
 .history/
