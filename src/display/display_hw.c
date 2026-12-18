@@ -122,12 +122,12 @@ uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y) {
     return x * SCREEN_HEIGHT + y;
 }
 
-static inline void display_dma2d_set_addresses(const void *src, Display_Clip_Rect rect, bool blend, bool is_a8) {
+static inline void display_dma2d_set_addresses(const void *src, Display_Clip_Rect rect, bool blend, bool is_u8) {
     uint32_t fb_index = display_ll_fb_index_from_xy(rect.dst_x, rect.dst_y);
     if (blend) DMA2D->BGMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
     DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
     if (src != NULL) {
-        if (is_a8) {
+        if (is_u8) {
             DMA2D->FGMAR = (uint32_t)((const uint8_t *)src + rect.skip_left * rect.src_h + rect.skip_top);
         } else {
             DMA2D->FGMAR = (uint32_t)((const uint16_t *)src + rect.skip_left * rect.src_h + rect.skip_top);

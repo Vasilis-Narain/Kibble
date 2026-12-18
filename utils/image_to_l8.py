@@ -107,14 +107,18 @@ def map_indexed(img, palette, tidx, path):
     """Indexed PNG (Aseprite Indexed mode)"""
     idx = np.array(img, dtype=np.uint8)
     img_pal = png_palette(img)
+    # Indices the PNG marks fully transparent (tRNS) are remapped to tidx
+    clear = [i for i, c in enumerate(img_pal) if c[3] == 0] if tidx >= 0 else []
     for i in map(int, np.unique(idx)):
-        if i == tidx:
+        if i == tidx or i in clear:
             continue
         if i >= len(palette):
             raise SystemExit(f"{path}: uses index {i}, palette only has {len(palette)} colours")
         if i >= len(img_pal) or tuple(img_pal[i][:3]) != tuple(palette[i][:3]):
             got = img_pal[i][:3] if i < len(img_pal) else "nothing"
             raise SystemExit(f"{path}: index {i} is {got} in the image but {palette[i][:3]} in the palette")
+    if clear:
+        idx = np.where(np.isin(idx, clear), tidx, idx).astype(np.uint8)
     return idx
 
 
