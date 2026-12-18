@@ -17,6 +17,20 @@
 #define SCREEN_WIDTH 320
 #define SCREEN_HEIGHT 240
 
+#define KIBBLE_IMAGE_MAGIC 0x4d49424b   // KBIM
+#define KIBBLE_PALETTE_MAGIC 0x4c50424b // KBPL
+#define KIBBLE_IMAGE_VERSION 1
+#define KIBBLE_PALETTE_VERSION 1
+
+typedef uint16_t Sfx;
+typedef uint16_t VoiceHandle;
+
+enum {
+    SFX_PCM8 = 0,
+    SFX_PCM16,
+    SFX_ADPCM,
+};
+
 typedef enum {
     DISPLAY_INPUT_ARGB4444,
     DISPLAY_INPUT_RGB565,
@@ -104,9 +118,24 @@ typedef struct {
     void (*clear_background)(uint16_t colour);
     void (*draw_rec)(int32_t x, int32_t y, uint32_t w, uint32_t h, uint16_t colour, uint8_t alpha);
     void (*draw_image)(int32_t x, int32_t y, Display_Image_t image);
-
-    // tmp
+    // NOTE(vasilis)tmp?
     void (*set_clut)(const uint32_t *clut, uint32_t size);
+
+    // audio
+    Sfx (*sfx_load_from_raw_pcm)(const void *pcm, uint32_t len, float volume, uint16_t sample_rate, uint8_t format, uint8_t max_instances);
+    VoiceHandle (*play_sfx)(Sfx sfx);
+    void (*audio_sfx_reset)(void);
+    VoiceHandle (*audio_play_sfx)(Sfx sfx);
+    void (*audio_stop)(VoiceHandle voice);
+    void (*audio_pause)(VoiceHandle voice);
+    void (*audio_resume)(VoiceHandle voice);
+    bool (*audio_is_playing)(VoiceHandle voice);
+    void (*audio_set_master_volume)(float volume);
+
+    // loading
+    bool (*load_kbpal)(const char *path, uint32_t *out);
+    bool (*load_kbim)(const char *path, uint8_t *out, Display_Image_t *img_desc);
+
 } KibbleApi;
 
 typedef struct {

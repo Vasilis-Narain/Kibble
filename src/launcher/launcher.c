@@ -5,6 +5,7 @@
  */
 
 #include "launcher.h"
+#include "kibble_api.h"
 #include "loader.h"
 
 #include <stdint.h>
@@ -17,7 +18,6 @@
 #include "display.h"
 #include "audio.h"
 #include "FiraCodeNerdFont_Reg.h"
-#include "stm32h7a3xxq.h"
 
 // TODO(vasilis): temp
 #include "test_icon.h"
@@ -175,26 +175,6 @@ static void launcher_init(void) {
 
 static char path_buff[FF_MAX_LFN + 2];
 
-#define KIBBLE_IMAGE_MAGIC 0x4d49424b
-#define KIBBLE_PALETTE_MAGIC 0x4c50424b
-#define KIBBLE_IMAGE_VERSION 1
-#define KIBBLE_PALETTE_VERSION 1
-
-typedef struct {
-    uint32_t magic;
-    uint32_t version;
-    uint32_t w;
-    uint32_t h;
-    Display_Image_Format format;
-    uint32_t compression;
-} Kibble_kbim_Header;
-
-typedef struct {
-    uint32_t magic;
-    uint32_t version;
-    uint32_t size;
-} Kibble_kbpal_Header;
-
 static DIR dir;
 static FILINFO fno;
 static DIR game_dir;
@@ -260,71 +240,23 @@ static FRESULT launcher_index_games(const char *path) {
                             }
 
                             if (!(len < 6) && !icon_clut_found && strcmp(&game_fno.fname[len - 6], ".kbpal") == 0) {
-                                // TODO(vasilis): errors
-
                                 int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
                                 if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
-                                    break;
+                                    continue;
                                 }
-
-                                res = f_open(&scratch_fil, (const char *)scratch_path, FA_READ);
-                                if (res != FR_OK) break;
-                                UINT bytes_read;
-
-                                Kibble_kbpal_Header kbpal_header;
-                                res = f_read(&scratch_fil, &kbpal_header, sizeof(kbpal_header), &bytes_read);
-                                if (bytes_read != sizeof(kbpal_header) || res != FR_OK) break;
-
-                                if (kbpal_header.size > 256 || kbpal_header.magic != KIBBLE_PALETTE_MAGIC || kbpal_header.version != KIBBLE_PALETTE_VERSION) break;
-
-                                bytes_read = 0;
-
-                                res = f_read(&scratch_fil, game->icon_clut, kbpal_header.size * 4, &bytes_read);
-                                if (bytes_read != kbpal_header.size * 4 || res != FR_OK) break;
-
-                                res = f_close(&scratch_fil);
-                                if (res != FR_OK) break;
-
-                                SCB_CleanDCache_by_Addr(game->icon_clut, bytes_read);
-
+                                res = loader_load_kbpal(&scratch_fil, scratch_path, game->icon_clut);
+                                if (res != FR_OK) continue;
                                 icon_clut_found = true;
                             }
 
                             if (!(len < 5) && !icon_data_found && strcmp(&game_fno.fname[len - 5], ".kbim") == 0) {
-                                // TODO(vasilis): errors
-
                                 int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
                                 if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
-                                    break;
+                                    continue;
                                 }
 
-                                res = f_open(&scratch_fil, (const char *)scratch_path, FA_READ);
-                                if (res != FR_OK) break;
-                                UINT bytes_read;
-
-                                Kibble_kbim_Header kbim_header;
-                                res = f_read(&scratch_fil, &kbim_header, sizeof(kbim_header), &bytes_read);
-                                if (bytes_read != sizeof(kbim_header) || res != FR_OK) break;
-
-                                if (kbim_header.magic != KIBBLE_IMAGE_MAGIC || kbim_header.version != KIBBLE_IMAGE_VERSION) break;
-                                if (kbim_header.w > ICON_MAX_W) break;
-                                if (kbim_header.h > ICON_MAX_H) break;
-
-                                bytes_read = 0;
-
-                                res = f_read(&scratch_fil, game->icon_pixels, kbim_header.w * kbim_header.h, &bytes_read);
-                                if (bytes_read != kbim_header.w * kbim_header.h || res != FR_OK) break;
-                                game->icon.data = game->icon_pixels;
-                                game->icon.width = kbim_header.w;
-                                game->icon.height = kbim_header.h;
-                                if (kbim_header.format != DISPLAY_INPUT_L8) break;
-                                game->icon.format = kbim_header.format;
-
-                                res = f_close(&scratch_fil);
-                                if (res != FR_OK) break;
-
-                                SCB_CleanDCache_by_Addr(game->icon_pixels, bytes_read);
-
+                                res = loader_load_kbim(&scratch_fil, scratch_path, game->icon_pixels, &game->icon);
+                                if (res != FR_OK) continue;
                                 icon_data_found = true;
                             }
 

@@ -9,7 +9,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "icon_l8.h"
+#include "laser_shoot.h"
+static Sfx laser;
 
 #define PLAYER_WIDTH 10
 #define PLAYER_HEIGHT 50
@@ -19,7 +20,7 @@
 #define BALL_WIDTH 16
 #define BALL_HEIGHT 16
 
-#define SEGMENT_OFF_ALPHA 80u
+#define SEGMENT_OFF_ALPHA 50u
 #define SEGMENT_ON_ALPHA 255u
 
 typedef struct {
@@ -38,6 +39,7 @@ typedef struct {
     Point min;
     Point max;
 } AABB;
+
 typedef struct {
     Point pos;
     uint32_t w;
@@ -61,7 +63,6 @@ typedef enum {
 typedef struct {
     Segment segments[N_SEGMENTS];
     Point pos;
-    uint8_t on; // flags
     uint8_t score;
 } Number;
 
@@ -70,29 +71,25 @@ static void init_number(Number *number);
 static void update_segment_alphas(Number *n);
 static void draw_number(Number *n, uint16_t colour);
 
-static Display_Image_t img = {
-    .data = icon_l8_data,
-    .width = ICON_L8_WIDTH,
-    .height = ICON_L8_HEIGHT,
-    .format = DISPLAY_INPUT_L8,
-};
-
 static bool rect_collision(AABB a, AABB b);
 
-KibbleApi *api_ptr;
+const KibbleApi *api_ptr;
 
 void game_main(const KibbleApi *api) {
     // So we dont need to pass it in every function
     api_ptr = api;
 
+    laser = api->sfx_load_from_raw_pcm(laser_shoot, LASER_SHOOT_LEN, 1.0f, LASER_SHOOT_RATE, SFX_PCM16, 4);
     int32_t ball_xv = -BALL_SPEED;
     int32_t ball_yv = -BALL_SPEED;
 
-    Number player_score;
+    api->audio_set_master_volume(0.5f);
+
+    Number player_score = {0};
     player_score.pos.x = (SCREEN_WIDTH / 2) - (SCREEN_WIDTH / 4);
     player_score.pos.y = 30;
 
-    Number enemy_score;
+    Number enemy_score = {0};
     enemy_score.pos.x = SCREEN_WIDTH - (SCREEN_WIDTH / 4);
     enemy_score.pos.y = 30;
 
@@ -117,8 +114,6 @@ void game_main(const KibbleApi *api) {
         .w = BALL_WIDTH,
         .h = BALL_HEIGHT,
     };
-
-    api->set_clut(icon_l8_clut, 255);
 
     while (!api->game_should_close()) {
         api->input_poll();
@@ -174,9 +169,11 @@ void game_main(const KibbleApi *api) {
 
         if (rect_collision(player_aabb, ball_aabb)) {
             ball_xv = -ball_xv;
+            api->audio_play_sfx(laser);
         }
         if (rect_collision(enemy_aabb, ball_aabb)) {
             ball_xv = -ball_xv;
+            api->audio_play_sfx(laser);
         }
         if (ball.y < 0) {
             ball_yv = -ball_yv;
@@ -217,9 +214,6 @@ void game_main(const KibbleApi *api) {
 
         api->draw_rec(ball.x, ball.y, ball.w, ball.h, 0xFFFFu, 255); // ball
 
-        // NOTE(vasilis): testin L8 CLUT blitting
-        api->draw_image(100, 100, img);
-
         draw_number(&player_score, 0xFFFFu);
         draw_number(&enemy_score, 0xFFFFu);
 
@@ -243,7 +237,7 @@ static void init_number(Number *number) {
         .alpha = alpha,
         .pos = {
             .x = x + v_segment_w + pad,
-            .y = 0,
+            .y = y,
         },
         .w = h_segment_w,
         .h = v_segment_w,
@@ -278,7 +272,7 @@ static void init_number(Number *number) {
     number->segments[BOTTOM_LEFT] = (Segment){
         .alpha = alpha,
         .pos = {
-            .x = 0,
+            .x = x,
             .y = y + 2 * v_segment_w + 3 * pad + v_segment_h,
         },
         .w = v_segment_w,
@@ -287,7 +281,7 @@ static void init_number(Number *number) {
     number->segments[TOP_LEFT] = (Segment){
         .alpha = alpha,
         .pos = {
-            .x = 0,
+            .x = x,
             .y = y + v_segment_w + pad,
         },
         .w = v_segment_w,
@@ -340,6 +334,7 @@ static uint8_t get_segments_on_flag(uint32_t score) {
     default:
         break;
     }
+    return res;
 }
 
 static void update_segment_alphas(Number *n) {
@@ -363,6 +358,5 @@ static void draw_number(Number *n, uint16_t colour) {
 static bool rect_collision(AABB a, AABB b) {
     if (a.max.x < b.min.x || a.min.x > b.max.x) return false;
     if (a.max.y < b.min.y || a.min.y > b.max.y) return false;
-
     return true;
 }
