@@ -19,10 +19,11 @@ void game_main(const KibbleApi *api) {
     // So we dont need to pass it in every function
     api_ptr = api;
 
+    // Zughy-32 palette from aseprite default palettes
     api->load_kbpal("/Skibidi/Assets/zughy-32.kbpal", palette);
-    api->load_kbim("/Skibidi/Assets/g1_mc.kbim", mc_back_buffer, &mc_desc);
-
     api->set_clut(palette, sizeof(palette) / sizeof(*palette));
+
+    api->load_kbim("/Skibidi/Assets/mc.kbim", mc_back_buffer, &mc_desc);
 
     while (!api->game_should_close()) {
         api->input_poll();
