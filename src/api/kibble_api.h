@@ -142,6 +142,7 @@ typedef struct {
     uint32_t magic;
     uint32_t version;
     uint32_t size; // in uint8_t's
+    uint32_t bss_size;
     void (*entry)(const KibbleApi *api);
 } KibbleGameHeader;
 

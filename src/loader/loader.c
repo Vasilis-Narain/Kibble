@@ -114,6 +114,8 @@ FRESULT loader_call_game(const KibbleGame *game) {
 
     SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
 
+    // TODO(vasilis): check bss_end (from game) when we use it
+
     if (header->magic == KIBBLE_GAME_MAGIC && header->version == KIBBLE_API_VERSION) {
 
         game_closed = false;

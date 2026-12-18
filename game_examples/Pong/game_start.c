@@ -11,7 +11,8 @@
 // Linker symbols
 extern uint32_t __bss_start[];
 extern uint32_t __bss_end[];
-extern char __image_size[];
+extern uint32_t __image_size[];
+extern uint32_t __bss_size[];
 
 void _game_start(const KibbleApi *api);
 
@@ -20,6 +21,7 @@ const KibbleGameHeader game_header = {
     .magic = KIBBLE_GAME_MAGIC,
     .version = KIBBLE_API_VERSION,
     .size = (uint32_t)__image_size,
+    .bss_size = (uint32_t)__bss_size,
     .entry = _game_start,
 };
 
