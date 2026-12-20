@@ -179,7 +179,7 @@ static DIR dir;
 static FILINFO fno;
 static DIR game_dir;
 static FILINFO game_fno;
-static FIL scratch_fil;
+// static FIL scratch_fil;
 
 static FRESULT launcher_index_games(const char *path) {
     FRESULT res;
@@ -244,7 +244,7 @@ static FRESULT launcher_index_games(const char *path) {
                                 if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
                                     continue;
                                 }
-                                res = loader_load_kbpal(&scratch_fil, scratch_path, game->icon_clut);
+                                res = loader_load_kbpal(scratch_path, game->icon_clut);
                                 if (res != FR_OK) continue;
                                 icon_clut_found = true;
                             }
@@ -255,7 +255,7 @@ static FRESULT launcher_index_games(const char *path) {
                                     continue;
                                 }
 
-                                res = loader_load_kbim(&scratch_fil, scratch_path, game->icon_pixels, &game->icon);
+                                res = loader_load_kbim(scratch_path, game->icon_pixels, &game->icon);
                                 if (res != FR_OK) continue;
                                 icon_data_found = true;
                             }
