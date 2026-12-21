@@ -95,9 +95,7 @@ FRESULT loader_call_game(const KibbleGame *game) {
     // NOTE(vasilis): Who said we can't have 0 initialised memory?
     memset(game_dst, 0, (uint32_t)_game_section_size);
 
-    SD_Fil_Handle handle = sd_open((const char *)path, SD_OPEN_READ);
-    sd_read_blocking(handle, game_dst, (uint32_t)_game_section_size);
-    sd_close(handle);
+    sd_load((const char *)path, 0, game_dst, (uint32_t)_game_section_size);
 
     const KibbleGameHeader *header = (const KibbleGameHeader *)game_dst;
 

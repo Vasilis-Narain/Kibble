@@ -34,12 +34,6 @@ typedef struct {
             uint32_t offset; // from 0
         } seek;
         struct {
-            const char *path;
-            uint32_t src_offset;
-            void *dst;
-            uint32_t size;
-        } load;
-        struct {
             SD_Fil_Handle handle;
         } close;
         struct {
@@ -54,15 +48,13 @@ typedef struct {
             SD_Dir_Handle handle;
         } closedir;
     } args;
-    FRESULT ff_res;
+    volatile FRESULT ff_res;
     uint32_t bytes_read;
     volatile bool done;
 } SD_Request;
 
 // static FIL sd_music;
 // TODO(vasilis): think about where these should be (DMANOCACHE, AXI)
-static AXI_BSS FIL sd_other;
-
 #define SD_FIL_POOL_MAX_ENTRIES 10
 static AXI_BSS __attribute__((aligned(32)))
 FIL sd_fil_pool[SD_FIL_POOL_MAX_ENTRIES];
@@ -124,26 +116,32 @@ static void sd_serve_generic(SD_Request *request);
 static void sd_task(void *params) {
     (void)params;
     f_mount(&sd_fs, "", 1);
-    SD_Request request = {0};
-    SD_Request *ptr;
+    SD_Request *request;
 
     for (;;) {
         // long wait
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         for (;;) {
             // music wait (0 timeout)
-            if (xQueueReceive(sd_music_q, &ptr, 0) == pdPASS) {
+            if (xQueueReceive(sd_music_q, &request, 0) == pdPASS) {
                 // serve music
-                sd_serve_music(ptr);
-            } else if (xQueueReceive(sd_q, &ptr, 0) == pdPASS) {
+                sd_serve_music(request);
+            } else if (xQueueReceive(sd_q, &request, 0) == pdPASS) {
                 // serve other
-                sd_serve_generic(ptr);
+                sd_serve_generic(request);
             } else {
                 break;
             }
         }
     }
 }
+
+#define SD_PUSH_REQUEST(queue, request)     \
+    do {                                    \
+        SD_Request *const ptr = &(request); \
+        (void)xQueueSend((queue), &ptr, 0); \
+        xTaskNotifyGive(sd_task_handle);    \
+    } while (0)
 
 SD_Dir_Handle sd_opendir(const char *path) {
     SD_Dir_Handle handle = sd_dir_pool_alloc();
@@ -158,10 +156,7 @@ SD_Dir_Handle sd_opendir(const char *path) {
         },
         .ff_res = FR_OK,
     };
-    SD_Request *const ptr = &request;
-
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
+    SD_PUSH_REQUEST(sd_q, request);
 
     while (!request.done && (request.ff_res == FR_OK)) {}
 
@@ -180,10 +175,7 @@ void sd_readdir(SD_Dir_Handle handle, FILINFO *fno) {
         },
         .ff_res = FR_OK,
     };
-    SD_Request *const ptr = &request;
-
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
+    SD_PUSH_REQUEST(sd_q, request);
 
     while (!request.done && (request.ff_res == FR_OK)) {}
 
@@ -204,10 +196,7 @@ SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
         },
         .ff_res = FR_OK,
     };
-    SD_Request *const ptr = &request;
-
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
+    SD_PUSH_REQUEST(sd_q, request);
 
     while (!request.done && (request.ff_res == FR_OK)) {}
 
@@ -217,7 +206,7 @@ SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
 }
 
 void sd_seek(SD_Fil_Handle handle, uint32_t offset) {
-    if (handle == SD_HANDLE_ERROR) return;
+    if (handle == SD_HANDLE_ERROR || offset == 0) return;
 
     SD_Request request = {
         .op = SD_REQUEST_SEEK,
@@ -227,51 +216,45 @@ void sd_seek(SD_Fil_Handle handle, uint32_t offset) {
         },
         .ff_res = FR_OK,
     };
-    SD_Request *const ptr = &request;
-
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
+    SD_PUSH_REQUEST(sd_q, request);
 
     while (!request.done && (request.ff_res == FR_OK)) {}
 }
+
+#define SD_CHUNK_SIZE 512
 
 void sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size) {
-    SD_Request request = {
-        .op = SD_REQUEST_READ_BLOCKING,
-        .args.read = {
-            .handle = handle,
-            .dst = dst,
-            .size = size,
-        },
-        .ff_res = FR_OK,
-    };
-    SD_Request *const ptr = &request;
+    uint32_t bytes_left = size;
+    uint8_t *out = (uint8_t *)dst;
+    while (bytes_left > 0) {
+        uint32_t bytes_to_read = (bytes_left > SD_CHUNK_SIZE) ? SD_CHUNK_SIZE : bytes_left;
+        SD_Request request = {
+            .op = SD_REQUEST_READ,
+            .args.read = {
+                .handle = handle,
+                .dst = out,
+                .size = bytes_to_read,
+            },
+            .ff_res = FR_OK,
+        };
+        SD_PUSH_REQUEST(sd_q, request);
+        while (!request.done && (request.ff_res == FR_OK)) {}
 
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
+        if (request.ff_res != FR_OK) {
+            break;
+        }
 
-    while (!request.done && (request.ff_res == FR_OK)) {}
+        bytes_left -= bytes_to_read;
+        out += bytes_to_read;
+    }
 }
 
+// NOTE(vasilis): Utility for open->read->close into dst
 void sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size) {
-    SD_Request request = {
-        .op = SD_REQUEST_LOAD,
-        .args.load = {
-            .path = path,
-            .dst = dst,
-            .src_offset = src_offset,
-            .size = size,
-        },
-        .ff_res = FR_OK,
-    };
-    SD_Request *const ptr = &request;
-
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
-
-    while (!request.done && (request.ff_res == FR_OK)) {}
-
-    // TODO(vasilis): handle error maybe?
+    SD_Fil_Handle handle = sd_open(path, SD_OPEN_READ);
+    sd_seek(handle, src_offset);
+    sd_read_blocking(handle, dst, size);
+    sd_close(handle);
 }
 
 void sd_close(SD_Fil_Handle handle) {
@@ -282,11 +265,7 @@ void sd_close(SD_Fil_Handle handle) {
         },
         .ff_res = FR_OK,
     };
-
-    SD_Request *const ptr = &request;
-
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
+    SD_PUSH_REQUEST(sd_q, request);
 
     while (!request.done && (request.ff_res == FR_OK)) {}
 }
@@ -299,15 +278,10 @@ void sd_closedir(SD_Dir_Handle handle) {
         },
         .ff_res = FR_OK,
     };
-    SD_Request *const ptr = &request;
-
-    (void)xQueueSend(sd_q, &ptr, 0);
-    xTaskNotifyGive(sd_task_handle);
+    SD_PUSH_REQUEST(sd_q, request);
 
     while (!request.done && (request.ff_res == FR_OK)) {}
 }
-
-#define SD_CHUNK_SIZE 512
 
 static void sd_serve_music(SD_Request *request) {
     (void)request;
@@ -368,11 +342,7 @@ static void sd_serve_generic(SD_Request *request) {
         break;
     }
 
-    case SD_REQUEST_READ_ASYNC: {
-        break;
-    }
-
-    case SD_REQUEST_READ_BLOCKING: {
+    case SD_REQUEST_READ: {
         uint8_t index = sd_handle_get_index(request->args.seek.handle);
         UINT bytes_read;
         FRESULT res = f_read(&sd_fil_pool[index], request->args.read.dst, request->args.read.size, &bytes_read);
@@ -408,45 +378,6 @@ static void sd_serve_generic(SD_Request *request) {
         } else {
             request->done = true;
         }
-        break;
-    }
-
-    case SD_REQUEST_LOAD: {
-        FRESULT res = f_open(&sd_other, request->args.load.path, FA_READ);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        }
-
-        if (request->args.load.src_offset + request->bytes_read > 0) {
-            f_lseek(&sd_other, request->args.load.src_offset + request->bytes_read);
-        }
-
-        uint32_t bytes_left = request->args.load.size - request->bytes_read;
-        if (bytes_left == 0) {
-            request->ff_res = FR_INVALID_PARAMETER;
-        }
-
-        uint32_t bytes_to_read = (bytes_left > SD_CHUNK_SIZE) ? SD_CHUNK_SIZE : bytes_left;
-
-        UINT bytes_read;
-        res = f_read(&sd_other, request->args.load.dst + request->bytes_read, bytes_to_read, &bytes_read);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        }
-
-        if (bytes_to_read != bytes_read) {
-            request->ff_res = FR_INVALID_PARAMETER;
-        }
-
-        request->bytes_read += bytes_read;
-        f_close(&sd_other);
-
-        if (request->bytes_read < request->args.load.size) {
-            xQueueSendToFront(sd_q, &request, 0);
-        } else {
-            request->done = true;
-        }
-
         break;
     }
     }

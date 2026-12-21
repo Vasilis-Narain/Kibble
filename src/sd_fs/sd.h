@@ -14,16 +14,13 @@
 typedef enum {
     SD_REQUEST_OPEN = 0,
     SD_REQUEST_SEEK,
-    SD_REQUEST_READ_BLOCKING,
-    SD_REQUEST_READ_ASYNC,
+    SD_REQUEST_READ,
     SD_REQUEST_CLOSE,
 
     SD_REQUEST_OPENDIR,
     SD_REQUEST_READDIR,
     SD_REQUEST_CLOSEDIR,
 
-    // Put the buff in the bag bro
-    SD_REQUEST_LOAD,
 } SD_Request_Op;
 
 typedef enum {
