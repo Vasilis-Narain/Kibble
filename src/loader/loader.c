@@ -86,32 +86,24 @@ bool loader_game_should_close(void) {
     return game_closed;
 }
 
-static FIL fil;
-
 FRESULT loader_call_game(const KibbleGame *game) {
-    FRESULT res;
-
     int32_t n = snprintf(path, sizeof(path), "/%s/%s", game->name, game->bin_name);
     if (n < 0 || n >= (int32_t)sizeof(path)) {
         return FR_INVALID_NAME;
     }
 
-    res = f_open(&fil, (const char *)path, FA_READ);
-    if (res != FR_OK) return res;
-
     // NOTE(vasilis): Who said we can't have 0 initialised memory?
     memset(game_dst, 0, (uint32_t)_game_section_size);
 
-    UINT bytes_read;
-    res = f_read(&fil, game_dst, (uint32_t)_game_section_size, &bytes_read);
-    if (res != FR_OK) return res;
-
-    res = f_close(&fil);
-    if (res != FR_OK) return res;
+    SD_Fil_Handle handle = sd_open((const char *)path, SD_OPEN_READ);
+    sd_read_blocking(handle, game_dst, (uint32_t)_game_section_size);
+    sd_close(handle);
 
     const KibbleGameHeader *header = (const KibbleGameHeader *)game_dst;
 
-    SCB_CleanDCache_by_Addr((uint32_t *)game_dst, bytes_read);
+    // sd_load((const char *)path, 0, game_dst, (uint32_t)_game_section_size);
+
+    SCB_CleanDCache_by_Addr((uint32_t *)game_dst, (uint32_t)_game_section_size);
 
     // TODO(vasilis): check bss_end (from game) when we use it
 

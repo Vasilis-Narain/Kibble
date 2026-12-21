@@ -42,31 +42,49 @@ typedef struct {
         struct {
             SD_Fil_Handle handle;
         } close;
+        struct {
+            uint16_t handle;
+            const char *path;
+        } opendir;
+        struct {
+            SD_Dir_Handle handle;
+            FILINFO *fno;
+        } readdir;
+        struct {
+            SD_Dir_Handle handle;
+        } closedir;
     } args;
     FRESULT ff_res;
-    union {
-        SD_Fil_Handle handle;
-        uint32_t bytes_read;
-    } result;
+    uint32_t bytes_read;
     volatile bool done;
 } SD_Request;
 
 // static FIL sd_music;
 // TODO(vasilis): think about where these should be (DMANOCACHE, AXI)
 static AXI_BSS FIL sd_other;
+
 #define SD_FIL_POOL_MAX_ENTRIES 10
 static AXI_BSS __attribute__((aligned(32)))
 FIL sd_fil_pool[SD_FIL_POOL_MAX_ENTRIES];
-
 static uint32_t sd_fil_pool_count = 0;
 static uint32_t sd_fil_pool_size = SD_FIL_POOL_MAX_ENTRIES;
 
+#define SD_DIR_POOL_MAX_ENTRIES 10
+static AXI_BSS __attribute__((aligned(32)))
+DIR sd_dir_pool[SD_DIR_POOL_MAX_ENTRIES];
+static uint32_t sd_dir_pool_count = 0;
+static uint32_t sd_dir_pool_size = SD_FIL_POOL_MAX_ENTRIES;
+
 static inline uint8_t sd_handle_get_index(SD_Fil_Handle handle) {
-    return (uint8_t)(handle & 0xFF);
+    return (uint8_t)(handle & 0xFFu);
+}
+
+static inline uint8_t sd_dir_handle_get_index(SD_Dir_Handle handle) {
+    return (uint8_t)(handle & 0xFFu);
 }
 
 static inline uint8_t sd_handle_get_counter(SD_Fil_Handle handle) {
-    return (uint8_t)(handle >> 8);
+    return (uint8_t)(handle >> 8u);
 }
 
 // TODO(vasilis): gen counter stuff
@@ -74,6 +92,19 @@ static SD_Fil_Handle sd_fil_pool_alloc(void) {
     SD_Fil_Handle result;
     if (sd_fil_pool_count < sd_fil_pool_size) {
         uint8_t index = sd_fil_pool_count++;
+        uint8_t gen_counter = 0;
+        result = (gen_counter << 8) | index;
+    } else {
+        result = SD_HANDLE_ERROR;
+    }
+    return result;
+}
+
+// TODO(vasilis): gen counter stuff
+static SD_Dir_Handle sd_dir_pool_alloc(void) {
+    SD_Dir_Handle result;
+    if (sd_dir_pool_count < sd_dir_pool_size) {
+        uint8_t index = sd_dir_pool_count++;
         uint8_t gen_counter = 0;
         result = (gen_counter << 8) | index;
     } else {
@@ -92,24 +123,71 @@ static void sd_serve_generic(SD_Request *request);
 
 static void sd_task(void *params) {
     (void)params;
-    SD_Request request;
+    f_mount(&sd_fs, "", 1);
+    SD_Request request = {0};
+    SD_Request *ptr;
 
     for (;;) {
         // long wait
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         for (;;) {
             // music wait (0 timeout)
-            if (xQueueReceive(sd_music_q, &request, 0) == pdPASS) {
+            if (xQueueReceive(sd_music_q, &ptr, 0) == pdPASS) {
                 // serve music
-                sd_serve_music(&request);
-            } else if (xQueueReceive(sd_q, &request, 0) == pdPASS) {
+                sd_serve_music(ptr);
+            } else if (xQueueReceive(sd_q, &ptr, 0) == pdPASS) {
                 // serve other
-                sd_serve_generic(&request);
+                sd_serve_generic(ptr);
             } else {
                 break;
             }
         }
     }
+}
+
+SD_Dir_Handle sd_opendir(const char *path) {
+    SD_Dir_Handle handle = sd_dir_pool_alloc();
+
+    if (handle == SD_HANDLE_ERROR) return handle;
+
+    SD_Request request = {
+        .op = SD_REQUEST_OPENDIR,
+        .args.opendir = {
+            .handle = (uint16_t)handle,
+            .path = path,
+        },
+        .ff_res = FR_OK,
+    };
+    SD_Request *const ptr = &request;
+
+    (void)xQueueSend(sd_q, &ptr, 0);
+    xTaskNotifyGive(sd_task_handle);
+
+    while (!request.done && (request.ff_res == FR_OK)) {}
+
+    return handle;
+}
+
+void sd_readdir(SD_Dir_Handle handle, FILINFO *fno) {
+
+    if (handle == SD_HANDLE_ERROR) return;
+
+    SD_Request request = {
+        .op = SD_REQUEST_READDIR,
+        .args.readdir = {
+            .handle = handle,
+            .fno = fno,
+        },
+        .ff_res = FR_OK,
+    };
+    SD_Request *const ptr = &request;
+
+    (void)xQueueSend(sd_q, &ptr, 0);
+    xTaskNotifyGive(sd_task_handle);
+
+    while (!request.done && (request.ff_res == FR_OK)) {}
+
+    return;
 }
 
 SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
@@ -126,11 +204,12 @@ SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
         },
         .ff_res = FR_OK,
     };
+    SD_Request *const ptr = &request;
 
-    (void)xQueueSend(sd_q, &request, 0);
+    (void)xQueueSend(sd_q, &ptr, 0);
     xTaskNotifyGive(sd_task_handle);
 
-    while (!request.done || (request.ff_res != FR_OK)) {}
+    while (!request.done && (request.ff_res == FR_OK)) {}
 
     // TODO(vasilis): handle error maybe?
 
@@ -148,11 +227,12 @@ void sd_seek(SD_Fil_Handle handle, uint32_t offset) {
         },
         .ff_res = FR_OK,
     };
+    SD_Request *const ptr = &request;
 
-    (void)xQueueSend(sd_q, &request, 0);
+    (void)xQueueSend(sd_q, &ptr, 0);
     xTaskNotifyGive(sd_task_handle);
 
-    while (!request.done || (request.ff_res != FR_OK)) {}
+    while (!request.done && (request.ff_res == FR_OK)) {}
 }
 
 void sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size) {
@@ -165,11 +245,12 @@ void sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size) {
         },
         .ff_res = FR_OK,
     };
+    SD_Request *const ptr = &request;
 
-    (void)xQueueSend(sd_q, &request, 0);
+    (void)xQueueSend(sd_q, &ptr, 0);
     xTaskNotifyGive(sd_task_handle);
 
-    while (!request.done || (request.ff_res != FR_OK)) {}
+    while (!request.done && (request.ff_res == FR_OK)) {}
 }
 
 void sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size) {
@@ -183,11 +264,12 @@ void sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size) {
         },
         .ff_res = FR_OK,
     };
+    SD_Request *const ptr = &request;
 
-    (void)xQueueSend(sd_q, &request, 0);
+    (void)xQueueSend(sd_q, &ptr, 0);
     xTaskNotifyGive(sd_task_handle);
 
-    while (!request.done || (request.ff_res != FR_OK)) {}
+    while (!request.done && (request.ff_res == FR_OK)) {}
 
     // TODO(vasilis): handle error maybe?
 }
@@ -201,10 +283,28 @@ void sd_close(SD_Fil_Handle handle) {
         .ff_res = FR_OK,
     };
 
-    (void)xQueueSend(sd_q, &request, 0);
+    SD_Request *const ptr = &request;
+
+    (void)xQueueSend(sd_q, &ptr, 0);
     xTaskNotifyGive(sd_task_handle);
 
-    while (!request.done || (request.ff_res != FR_OK)) {}
+    while (!request.done && (request.ff_res == FR_OK)) {}
+}
+
+void sd_closedir(SD_Dir_Handle handle) {
+    SD_Request request = {
+        .op = SD_REQUEST_CLOSEDIR,
+        .args.close = {
+            .handle = handle,
+        },
+        .ff_res = FR_OK,
+    };
+    SD_Request *const ptr = &request;
+
+    (void)xQueueSend(sd_q, &ptr, 0);
+    xTaskNotifyGive(sd_task_handle);
+
+    while (!request.done && (request.ff_res == FR_OK)) {}
 }
 
 #define SD_CHUNK_SIZE 512
@@ -218,6 +318,42 @@ static void sd_serve_generic(SD_Request *request) {
     switch (request->op) {
     default:
         break;
+
+    case SD_REQUEST_OPENDIR: {
+        uint8_t index = sd_dir_handle_get_index(request->args.opendir.handle);
+
+        FRESULT res = f_opendir(&sd_dir_pool[index], request->args.opendir.path);
+        if (res != FR_OK) {
+            request->ff_res = res;
+        } else {
+            request->done = true;
+        }
+        break;
+    }
+
+    case SD_REQUEST_READDIR: {
+        uint8_t index = sd_dir_handle_get_index(request->args.readdir.handle);
+
+        FRESULT res = f_readdir(&sd_dir_pool[index], request->args.readdir.fno);
+        if (res != FR_OK) {
+            request->ff_res = res;
+        } else {
+            request->done = true;
+        }
+
+        break;
+    }
+
+    case SD_REQUEST_CLOSEDIR: {
+        uint8_t index = sd_dir_handle_get_index(request->args.closedir.handle);
+        FRESULT res = f_closedir(&sd_dir_pool[index]);
+        if (res != FR_OK) {
+            request->ff_res = res;
+        } else {
+            request->done = true;
+        }
+        break;
+    }
 
     case SD_REQUEST_OPEN: {
         uint8_t index = sd_handle_get_index(request->args.open.handle);
@@ -281,11 +417,11 @@ static void sd_serve_generic(SD_Request *request) {
             request->ff_res = res;
         }
 
-        if (request->args.load.src_offset + request->result.bytes_read > 0) {
-            f_lseek(&sd_other, request->args.load.src_offset + request->result.bytes_read);
+        if (request->args.load.src_offset + request->bytes_read > 0) {
+            f_lseek(&sd_other, request->args.load.src_offset + request->bytes_read);
         }
 
-        uint32_t bytes_left = request->args.load.size - request->result.bytes_read;
+        uint32_t bytes_left = request->args.load.size - request->bytes_read;
         if (bytes_left == 0) {
             request->ff_res = FR_INVALID_PARAMETER;
         }
@@ -293,7 +429,7 @@ static void sd_serve_generic(SD_Request *request) {
         uint32_t bytes_to_read = (bytes_left > SD_CHUNK_SIZE) ? SD_CHUNK_SIZE : bytes_left;
 
         UINT bytes_read;
-        res = f_read(&sd_other, request->args.load.dst + request->result.bytes_read, bytes_to_read, &bytes_read);
+        res = f_read(&sd_other, request->args.load.dst + request->bytes_read, bytes_to_read, &bytes_read);
         if (res != FR_OK) {
             request->ff_res = res;
         }
@@ -302,10 +438,10 @@ static void sd_serve_generic(SD_Request *request) {
             request->ff_res = FR_INVALID_PARAMETER;
         }
 
-        request->result.bytes_read += bytes_read;
+        request->bytes_read += bytes_read;
         f_close(&sd_other);
 
-        if (request->result.bytes_read < request->args.load.size) {
+        if (request->bytes_read < request->args.load.size) {
             xQueueSendToFront(sd_q, &request, 0);
         } else {
             request->done = true;
@@ -328,5 +464,5 @@ FRESULT sd_init(void) {
         return FR_NO_FILESYSTEM;
     }
 
-    return f_mount(&sd_fs, "", 1);
+    return FR_OK;
 }

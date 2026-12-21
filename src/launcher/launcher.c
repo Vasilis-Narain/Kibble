@@ -17,6 +17,7 @@
 #include "input.h"
 #include "display.h"
 #include "audio.h"
+#include "sd.h"
 #include "FiraCodeNerdFont_Reg.h"
 
 // TODO(vasilis): temp
@@ -175,9 +176,7 @@ static void launcher_init(void) {
 
 static char path_buff[FF_MAX_LFN + 2];
 
-static DIR dir;
 static FILINFO fno;
-static DIR game_dir;
 static FILINFO game_fno;
 // static FIL scratch_fil;
 
@@ -186,16 +185,15 @@ static FRESULT launcher_index_games(const char *path) {
     int32_t nfile;
     int32_t ndir;
 
-    res = f_opendir(&dir, path);
+    SD_Dir_Handle dir = sd_opendir(path);
 
-    if (res == FR_OK) { // open dir
+    if (dir != SD_HANDLE_ERROR) { // open dir
         nfile = 0;
         ndir = 0;
         for (;;) {
             if (ndir >= MAX_GAMES) break;
 
-            res = f_readdir(&dir, &fno); // read dir item
-            if (res != FR_OK) break;
+            sd_readdir(dir, &fno);
 
             if (fno.fname[0] == 0) break; // error or end
 
@@ -208,81 +206,80 @@ static FRESULT launcher_index_games(const char *path) {
                 sprintf(path_buff, "/%s", fno.fname);
 
                 // open game dir
-                res = f_opendir(&game_dir, path_buff);
+                SD_Dir_Handle game_dir = sd_opendir(path_buff);
+                if (dir == SD_HANDLE_ERROR) continue;
+
                 bool bin_found = false;
                 bool icon_clut_found = false;
                 bool icon_data_found = false;
                 bool game_found = false;
-                if (res == FR_OK) {
-                    for (;;) {
-                        res = f_readdir(&game_dir, &game_fno);
-                        if (res != FR_OK) break;
-                        if (game_fno.fname[0] == 0) break;      // error or end
-                        if (game_fno.fname[0] == '.') continue; // hidden . files
-                        if (game_fno.fattrib & (AM_SYS | AM_HID)) continue;
+                for (;;) {
+                    sd_readdir(game_dir, &game_fno);
+                    if (game_fno.fname[0] == 0) break;      // error or end
+                    if (game_fno.fname[0] == '.') continue; // hidden . files
+                    if (game_fno.fattrib & (AM_SYS | AM_HID)) continue;
 
-                        if (!(game_fno.fattrib & AM_DIR)) {
-                            int32_t len = strlen(game_fno.fname);
-                            if (!game_found) {
-                                // register game name
-                                game_found = true;
-                                strncpy((char *)root.games[ndir].name, fno.fname, FF_MAX_LFN);
-                                root.games[ndir].name[FF_MAX_LFN - 1] = '\0';
-                                ndir++;
+                    if (!(game_fno.fattrib & AM_DIR)) {
+                        int32_t len = strlen(game_fno.fname);
+                        if (!game_found) {
+                            // register game name
+                            game_found = true;
+                            strncpy((char *)root.games[ndir].name, fno.fname, FF_MAX_LFN);
+                            root.games[ndir].name[FF_MAX_LFN - 1] = '\0';
+                            ndir++;
+                        }
+                        KibbleGame *game = &root.games[ndir - 1];
+
+                        if (!(len < 5) && !bin_found && strcmp(&game_fno.fname[len - 4], ".bin") == 0) {
+                            // register binary name
+                            bin_found = true;
+                            strncpy((char *)game->bin_name, game_fno.fname, FF_MAX_LFN);
+                            game->bin_name[FF_MAX_LFN - 1] = '\0';
+                        }
+
+                        if (!(len < 6) && !icon_clut_found && strcmp(&game_fno.fname[len - 6], ".kbpal") == 0) {
+                            int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
+                            if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
+                                continue;
                             }
-                            KibbleGame *game = &root.games[ndir - 1];
+                            res = loader_load_kbpal(scratch_path, game->icon_clut);
+                            if (res != FR_OK) continue;
+                            icon_clut_found = true;
+                        }
 
-                            if (!(len < 5) && !bin_found && strcmp(&game_fno.fname[len - 4], ".bin") == 0) {
-                                // register binary name
-                                bin_found = true;
-                                strncpy((char *)game->bin_name, game_fno.fname, FF_MAX_LFN);
-                                game->bin_name[FF_MAX_LFN - 1] = '\0';
-                            }
-
-                            if (!(len < 6) && !icon_clut_found && strcmp(&game_fno.fname[len - 6], ".kbpal") == 0) {
-                                int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
-                                if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
-                                    continue;
-                                }
-                                res = loader_load_kbpal(scratch_path, game->icon_clut);
-                                if (res != FR_OK) continue;
-                                icon_clut_found = true;
-                            }
-
-                            if (!(len < 5) && !icon_data_found && strcmp(&game_fno.fname[len - 5], ".kbim") == 0) {
-                                int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
-                                if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
-                                    continue;
-                                }
-
-                                res = loader_load_kbim(scratch_path, game->icon_pixels, &game->icon);
-                                if (res != FR_OK) continue;
-                                icon_data_found = true;
+                        if (!(len < 5) && !icon_data_found && strcmp(&game_fno.fname[len - 5], ".kbim") == 0) {
+                            int32_t n = snprintf(scratch_path, sizeof(scratch_path), "/%s/%s", game->name, game_fno.fname);
+                            if (n < 0 || n >= (int32_t)sizeof(scratch_path)) {
+                                continue;
                             }
 
-                            if (icon_clut_found && icon_data_found) {
-                                game->has_icon = true;
-                            }
+                            res = loader_load_kbim(scratch_path, game->icon_pixels, &game->icon);
+                            if (res != FR_OK) continue;
+                            icon_data_found = true;
+                        }
 
-                            if (game_found && bin_found && icon_clut_found && icon_data_found) {
-                                break;
-                            }
+                        if (icon_clut_found && icon_data_found) {
+                            game->has_icon = true;
+                        }
+
+                        if (game_found && bin_found && icon_clut_found && icon_data_found) {
+                            break;
                         }
                     }
-                    f_closedir(&game_dir);
                 }
+                sd_closedir(game_dir);
 
             } else { // is a file
                 log_printf("%10u %s\r\n", fno.fsize, fno.fname);
                 nfile++;
             }
         }
-        f_closedir(&dir);
+        sd_closedir(dir);
         LOG("%d valid game dirs, %d files.\r\n", ndir, nfile);
         root.size = ndir;
         root.initialized = true;
     } else {
-        LOG("Failed to open \"%s\". (%u)\n", path, res);
+        LOG("Failed to open \"%s\" \n", path);
     }
 
     return res;
