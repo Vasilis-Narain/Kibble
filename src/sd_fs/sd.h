@@ -37,13 +37,13 @@ typedef uint16_t SD_Dir_Handle;
 FRESULT sd_init(void);
 void sd_det_irq_callback(void);
 
-void sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size);
+FRESULT sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size);
 SD_Dir_Handle sd_opendir(const char *path);
-void sd_readdir(SD_Dir_Handle dir, FILINFO *fno);
-void sd_closedir(SD_Dir_Handle dir);
+FRESULT sd_readdir(SD_Dir_Handle dir, FILINFO *fno);
+FRESULT sd_closedir(SD_Dir_Handle dir);
 SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode);
-void sd_seek(SD_Fil_Handle handle, uint32_t offset);
-void sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size);
-void sd_close(SD_Fil_Handle handle);
+FRESULT sd_seek(SD_Fil_Handle handle, uint32_t offset);
+FRESULT sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size);
+FRESULT sd_close(SD_Fil_Handle handle);
 
 #endif /* KIBBLE_SD_H */

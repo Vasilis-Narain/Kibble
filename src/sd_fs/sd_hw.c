@@ -6,6 +6,7 @@
 
 #include "sd.h"
 #include "mem_sections.h"
+#include "notify_idx.h"
 
 #include "FreeRTOS.h" // IWYU pragma: keep
 #include "portmacro.h"
@@ -37,7 +38,7 @@ typedef struct {
             SD_Fil_Handle handle;
         } close;
         struct {
-            uint16_t handle;
+            SD_Dir_Handle handle;
             const char *path;
         } opendir;
         struct {
@@ -48,9 +49,8 @@ typedef struct {
             SD_Dir_Handle handle;
         } closedir;
     } args;
-    volatile FRESULT ff_res;
     uint32_t bytes_read;
-    volatile bool done;
+    TaskHandle_t caller;
 } SD_Request;
 
 // static FIL sd_music;
@@ -108,7 +108,7 @@ static SD_Dir_Handle sd_dir_pool_alloc(void) {
 static QueueHandle_t sd_music_q;
 static QueueHandle_t sd_q;
 
-static xTaskHandle sd_task_handle;
+static TaskHandle_t sd_task_handle;
 
 static void sd_serve_music(SD_Request *request);
 static void sd_serve_generic(SD_Request *request);
@@ -136,11 +136,14 @@ static void sd_task(void *params) {
     }
 }
 
-#define SD_PUSH_REQUEST(queue, request)     \
-    do {                                    \
-        SD_Request *const ptr = &(request); \
-        (void)xQueueSend((queue), &ptr, 0); \
-        xTaskNotifyGive(sd_task_handle);    \
+#define SD_PUSH_REQUEST(queue, request, status)                            \
+    do {                                                                   \
+        (request).caller = xTaskGetCurrentTaskHandle();                    \
+        SD_Request *const ptr = &(request);                                \
+        xTaskNotifyStateClearIndexed(NULL, NOTIFY_SD);                     \
+        (void)xQueueSend((queue), &ptr, 0);                                \
+        xTaskNotifyGive(sd_task_handle);                                   \
+        xTaskNotifyWaitIndexed(NOTIFY_SD, 0, 0, &(status), portMAX_DELAY); \
     } while (0)
 
 SD_Dir_Handle sd_opendir(const char *path) {
@@ -154,18 +157,16 @@ SD_Dir_Handle sd_opendir(const char *path) {
             .handle = (uint16_t)handle,
             .path = path,
         },
-        .ff_res = FR_OK,
     };
-    SD_PUSH_REQUEST(sd_q, request);
-
-    while (!request.done && (request.ff_res == FR_OK)) {}
+    uint32_t res;
+    SD_PUSH_REQUEST(sd_q, request, res);
 
     return handle;
 }
 
-void sd_readdir(SD_Dir_Handle handle, FILINFO *fno) {
+FRESULT sd_readdir(SD_Dir_Handle handle, FILINFO *fno) {
 
-    if (handle == SD_HANDLE_ERROR) return;
+    if (handle == SD_HANDLE_ERROR) return FR_INVALID_PARAMETER;
 
     SD_Request request = {
         .op = SD_REQUEST_READDIR,
@@ -173,13 +174,11 @@ void sd_readdir(SD_Dir_Handle handle, FILINFO *fno) {
             .handle = handle,
             .fno = fno,
         },
-        .ff_res = FR_OK,
     };
-    SD_PUSH_REQUEST(sd_q, request);
+    uint32_t res;
+    SD_PUSH_REQUEST(sd_q, request, res);
 
-    while (!request.done && (request.ff_res == FR_OK)) {}
-
-    return;
+    return res;
 }
 
 SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
@@ -194,19 +193,15 @@ SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
             .path = path,
             .mode = mode,
         },
-        .ff_res = FR_OK,
     };
-    SD_PUSH_REQUEST(sd_q, request);
-
-    while (!request.done && (request.ff_res == FR_OK)) {}
-
-    // TODO(vasilis): handle error maybe?
+    uint32_t res;
+    SD_PUSH_REQUEST(sd_q, request, res);
 
     return handle;
 }
 
-void sd_seek(SD_Fil_Handle handle, uint32_t offset) {
-    if (handle == SD_HANDLE_ERROR || offset == 0) return;
+FRESULT sd_seek(SD_Fil_Handle handle, uint32_t offset) {
+    if (handle == SD_HANDLE_ERROR) return FR_INVALID_PARAMETER;
 
     SD_Request request = {
         .op = SD_REQUEST_SEEK,
@@ -214,16 +209,16 @@ void sd_seek(SD_Fil_Handle handle, uint32_t offset) {
             .handle = handle,
             .offset = offset,
         },
-        .ff_res = FR_OK,
     };
-    SD_PUSH_REQUEST(sd_q, request);
+    uint32_t res;
+    SD_PUSH_REQUEST(sd_q, request, res);
 
-    while (!request.done && (request.ff_res == FR_OK)) {}
+    return res;
 }
 
 #define SD_CHUNK_SIZE 512
 
-void sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size) {
+FRESULT sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size) {
     uint32_t bytes_left = size;
     uint8_t *out = (uint8_t *)dst;
     while (bytes_left > 0) {
@@ -235,52 +230,53 @@ void sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size) {
                 .dst = out,
                 .size = bytes_to_read,
             },
-            .ff_res = FR_OK,
         };
-        SD_PUSH_REQUEST(sd_q, request);
-        while (!request.done && (request.ff_res == FR_OK)) {}
+        uint32_t res;
+        SD_PUSH_REQUEST(sd_q, request, res);
 
-        if (request.ff_res != FR_OK) {
-            break;
+        if (res != FR_OK) {
+            return res;
         }
 
         bytes_left -= bytes_to_read;
         out += bytes_to_read;
     }
+    return FR_OK;
 }
 
 // NOTE(vasilis): Utility for open->read->close into dst
-void sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size) {
+FRESULT sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size) {
     SD_Fil_Handle handle = sd_open(path, SD_OPEN_READ);
-    sd_seek(handle, src_offset);
-    sd_read_blocking(handle, dst, size);
-    sd_close(handle);
+    FRESULT res = sd_seek(handle, src_offset);
+    res = sd_read_blocking(handle, dst, size);
+    res = sd_close(handle);
+    return res;
 }
 
-void sd_close(SD_Fil_Handle handle) {
+FRESULT sd_close(SD_Fil_Handle handle) {
     SD_Request request = {
         .op = SD_REQUEST_CLOSE,
         .args.close = {
             .handle = handle,
         },
-        .ff_res = FR_OK,
     };
-    SD_PUSH_REQUEST(sd_q, request);
+    uint32_t res;
+    SD_PUSH_REQUEST(sd_q, request, res);
 
-    while (!request.done && (request.ff_res == FR_OK)) {}
+    return res;
 }
 
-void sd_closedir(SD_Dir_Handle handle) {
+FRESULT sd_closedir(SD_Dir_Handle handle) {
     SD_Request request = {
         .op = SD_REQUEST_CLOSEDIR,
-        .args.close = {
+        .args.closedir = {
             .handle = handle,
         },
-        .ff_res = FR_OK,
     };
-    SD_PUSH_REQUEST(sd_q, request);
+    uint32_t res;
+    SD_PUSH_REQUEST(sd_q, request, res);
 
-    while (!request.done && (request.ff_res == FR_OK)) {}
+    return res;
 }
 
 static void sd_serve_music(SD_Request *request) {
@@ -290,18 +286,16 @@ static void sd_serve_music(SD_Request *request) {
 
 static void sd_serve_generic(SD_Request *request) {
     switch (request->op) {
-    default:
+    default: {
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, FR_INVALID_PARAMETER, eSetValueWithOverwrite);
         break;
+    }
 
     case SD_REQUEST_OPENDIR: {
         uint8_t index = sd_dir_handle_get_index(request->args.opendir.handle);
 
         FRESULT res = f_opendir(&sd_dir_pool[index], request->args.opendir.path);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        } else {
-            request->done = true;
-        }
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
         break;
     }
 
@@ -309,11 +303,7 @@ static void sd_serve_generic(SD_Request *request) {
         uint8_t index = sd_dir_handle_get_index(request->args.readdir.handle);
 
         FRESULT res = f_readdir(&sd_dir_pool[index], request->args.readdir.fno);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        } else {
-            request->done = true;
-        }
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
 
         break;
     }
@@ -321,11 +311,7 @@ static void sd_serve_generic(SD_Request *request) {
     case SD_REQUEST_CLOSEDIR: {
         uint8_t index = sd_dir_handle_get_index(request->args.closedir.handle);
         FRESULT res = f_closedir(&sd_dir_pool[index]);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        } else {
-            request->done = true;
-        }
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
         break;
     }
 
@@ -333,26 +319,19 @@ static void sd_serve_generic(SD_Request *request) {
         uint8_t index = sd_handle_get_index(request->args.open.handle);
 
         FRESULT res = f_open(&sd_fil_pool[index], request->args.open.path, (int)request->args.open.mode);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        } else {
-            request->done = true;
-        }
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
 
         break;
     }
 
     case SD_REQUEST_READ: {
-        uint8_t index = sd_handle_get_index(request->args.seek.handle);
+        uint8_t index = sd_handle_get_index(request->args.read.handle);
         UINT bytes_read;
         FRESULT res = f_read(&sd_fil_pool[index], request->args.read.dst, request->args.read.size, &bytes_read);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        } else if (request->args.read.size != bytes_read) {
-            request->ff_res = FR_INVALID_PARAMETER;
-        } else {
-            request->done = true;
+        if (request->args.read.size != bytes_read) {
+            res = FR_INVALID_PARAMETER;
         }
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
 
         break;
     }
@@ -361,11 +340,7 @@ static void sd_serve_generic(SD_Request *request) {
         uint8_t index = sd_handle_get_index(request->args.seek.handle);
 
         FRESULT res = f_lseek(&sd_fil_pool[index], request->args.seek.offset);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        } else {
-            request->done = true;
-        }
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
         break;
     }
 
@@ -373,11 +348,7 @@ static void sd_serve_generic(SD_Request *request) {
         uint8_t index = sd_handle_get_index(request->args.close.handle);
 
         FRESULT res = f_close(&sd_fil_pool[index]);
-        if (res != FR_OK) {
-            request->ff_res = res;
-        } else {
-            request->done = true;
-        }
+        xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
         break;
     }
     }

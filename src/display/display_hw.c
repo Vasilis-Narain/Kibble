@@ -4,13 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 
-/*
- * Notes about asset pipeline plan (should also work for audio)
- * Build stage: compress with LZ4 (SD stores blobs in a project defined folder)
- * Load time: read compressed blob from SD -> LZ4 decompress into RAM buffer (probably in a Texture2D style struct) -> clean cache
- * Draw time: DMA2D blit into frame buffer -> MDMA sends to display
- */
-
 #include "display.h"
 #include "display_internal.h"
 #include "display_commands.h"
@@ -35,15 +28,12 @@
 #include "tim.h"
 
 #include "log.h"
+#include "notify_idx.h"
 
 #define DISPLAY_BUS_WIDTH FMC_NORSRAM_MEM_BUS_WIDTH_8
 #define DISPLAY_FMC_BASE 0x60000000u // NE1 bank base
 #define DC_ADDR_LINE 16
 #define DISPLAY_TIMEOUT_MS 100
-
-#define DISPLAY_NOTIFY_MDMA 0
-#define DISPLAY_NOTIFY_TE 1
-#define DISPLAY_NOTIFY_DMA2D 2
 
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
 // NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
@@ -275,7 +265,7 @@ void display_dma2d_ll_fill_rec(Display_Clip_Rect clipped, uint16_t colour) {
 static void display_dma2d_wait_idle(void) {
     while (dma2d_busy) {
         uint32_t status;
-        if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_DMA2D, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+        if (xTaskNotifyWaitIndexed(NOTIFY_DMA2D, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
             LOG("dma2d timeout\r\n");
             Error_Handler();
         }
@@ -297,7 +287,7 @@ void display_ll_end_frame(void) {
 
     while (mdma_busy) {
         uint32_t status;
-        if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+        if (xTaskNotifyWaitIndexed(NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
             LOG("mdma timeout\r\n");
             Error_Handler();
         }
@@ -307,8 +297,8 @@ void display_ll_end_frame(void) {
         }
     }
 
-    xTaskNotifyStateClearIndexed(NULL, DISPLAY_NOTIFY_TE);
-    if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
+    xTaskNotifyStateClearIndexed(NULL, NOTIFY_TE);
+    if (xTaskNotifyWaitIndexed(NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
         LOG("TE timeout\r\n");
     }
 
@@ -343,33 +333,33 @@ static inline void display_process_irq(uint32_t notify_index, DISPLAY_ERROR_CODE
 static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
     (void)hmdma;
     mdma_busy = 0;
-    display_process_irq(DISPLAY_NOTIFY_MDMA, DISPLAY_ERROR_NONE);
+    display_process_irq(NOTIFY_MDMA, DISPLAY_ERROR_NONE);
 }
 
 static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
     mdma_error = HAL_MDMA_GetError(hmdma);
-    display_process_irq(DISPLAY_NOTIFY_MDMA, DISPLAY_ERROR_MDMA);
+    display_process_irq(NOTIFY_MDMA, DISPLAY_ERROR_MDMA);
 }
 
 void te_irq_callback(void) { // not static cause this must be seen by the GPIO irq dispatcher
-    display_process_irq(DISPLAY_NOTIFY_TE, DISPLAY_ERROR_NONE);
+    display_process_irq(NOTIFY_TE, DISPLAY_ERROR_NONE);
 }
 
 static void dma2d_tx_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
     (void)hdma2d;
     dma2d_busy = 0;
-    display_process_irq(DISPLAY_NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
+    display_process_irq(NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
 }
 
 static void dma2d_tx_err_callback(DMA2D_HandleTypeDef *hdma2d) {
     dma2d_error = HAL_DMA2D_GetError(hdma2d);
-    display_process_irq(DISPLAY_NOTIFY_DMA2D, DISPLAY_ERROR_DMA2D);
+    display_process_irq(NOTIFY_DMA2D, DISPLAY_ERROR_DMA2D);
 }
 
 static void dma2d_clut_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
     (void)hdma2d;
     dma2d_busy = 0;
-    display_process_irq(DISPLAY_NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
+    display_process_irq(NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
 }
 
 void display_init(void) {
