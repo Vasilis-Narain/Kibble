@@ -1,0 +1,7 @@
+--target=arm-none-eabi
+-mcpu=cortex-m7
+-mthumb
+-mfpu=fpv5-d16
+-mfloat-abi=hard
+-I../src/api
+-isystem/usr/arm-none-eabi/include

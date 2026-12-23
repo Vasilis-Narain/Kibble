@@ -4,13 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 
-/*
- * Notes about asset pipeline plan (should also work for audio)
- * Build stage: compress with LZ4 (SD stores blobs in a project defined folder)
- * Load time: read compressed blob from SD -> LZ4 decompress into RAM buffer (probably in a Texture2D style struct) -> clean cache
- * Draw time: DMA2D blit into frame buffer -> MDMA sends to display
- */
-
 #include "display.h"
 #include "display_internal.h"
 #include "display_commands.h"
@@ -35,15 +28,12 @@
 #include "tim.h"
 
 #include "log.h"
+#include "notify_idx.h"
 
 #define DISPLAY_BUS_WIDTH FMC_NORSRAM_MEM_BUS_WIDTH_8
 #define DISPLAY_FMC_BASE 0x60000000u // NE1 bank base
 #define DC_ADDR_LINE 16
 #define DISPLAY_TIMEOUT_MS 100
-
-#define DISPLAY_NOTIFY_MDMA 0
-#define DISPLAY_NOTIFY_TE 1
-#define DISPLAY_NOTIFY_DMA2D 2
 
 #if (DISPLAY_BUS_WIDTH == FMC_NORSRAM_MEM_BUS_WIDTH_8)
 // NOTE(vasilis): MMIO's for FMC peripheral: writing to them initiates tx
@@ -88,6 +78,10 @@ static inline void display_set_pwm_duty_cycle(uint32_t value) {
     __HAL_TIM_SET_COMPARE(pwm_handle, TIM_CHANNEL_1, value);
 }
 
+void display_claim_caller(void) {
+    caller = xTaskGetCurrentTaskHandle();
+}
+
 // Sets brightness. Clamps `brightness` to [0,1]
 void display_set_brightness(float brightness) {
     uint32_t val;
@@ -122,12 +116,12 @@ uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y) {
     return x * SCREEN_HEIGHT + y;
 }
 
-static inline void display_dma2d_set_addresses(const void *src, Display_Clip_Rect rect, bool blend, bool is_a8) {
+static inline void display_dma2d_set_addresses(const void *src, Display_Clip_Rect rect, bool blend, bool is_u8) {
     uint32_t fb_index = display_ll_fb_index_from_xy(rect.dst_x, rect.dst_y);
     if (blend) DMA2D->BGMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
     DMA2D->OMAR = (uint32_t)(fb_table[curr_fb_index] + fb_index);
     if (src != NULL) {
-        if (is_a8) {
+        if (is_u8) {
             DMA2D->FGMAR = (uint32_t)((const uint8_t *)src + rect.skip_left * rect.src_h + rect.skip_top);
         } else {
             DMA2D->FGMAR = (uint32_t)((const uint16_t *)src + rect.skip_left * rect.src_h + rect.skip_top);
@@ -164,6 +158,10 @@ static inline void display_dma2d_set_params_from_format(Display_Image_Format for
         *cr_mode = DMA2D_M2M;
         *blend = false;
         break;
+    case DISPLAY_INPUT_L8:
+        *input_mode = DMA2D_INPUT_L8;
+        *cr_mode = DMA2D_M2M_BLEND;
+        *blend = true;
     }
 }
 
@@ -184,6 +182,18 @@ static inline uint32_t rgb565_to_rgb888(uint16_t colour) {
     green = (green << 2) | (green >> 4);
     blue = (blue << 3) | (blue >> 2);
     return (red << 16) | (green << 8) | blue;
+}
+
+void display_dma2d_ll_set_clut(const uint32_t *clut, uint32_t size) {
+    display_dma2d_wait_idle();
+    dma2d_busy = 1;
+
+    DMA2D->FGCMAR = (uint32_t)clut;
+    DMA2D->FGPFCCR = (DMA2D_INPUT_ARGB8888 << DMA2D_FGPFCCR_CCM_Pos) | ((size - 1) << DMA2D_FGPFCCR_CS_Pos);
+
+    __DSB();
+    DMA2D->CR = DMA2D_CR_CTCIE | DMA2D_CR_CEIE | DMA2D_CR_TCIE | DMA2D_CR_TEIE | DMA2D_CR_CAEIE;
+    DMA2D->FGPFCCR |= DMA2D_FGPFCCR_START;
 }
 
 void display_dma2d_ll_blend_a8(const uint8_t *src, Display_Clip_Rect clipped, uint16_t colour, uint8_t alpha) {
@@ -214,7 +224,7 @@ void display_dma2d_ll_blend_a8(const uint8_t *src, Display_Clip_Rect clipped, ui
     display_dma2d_init_transfer(input_mode);
 }
 
-void display_dma2d_ll_blit(const uint16_t *src, Display_Clip_Rect clipped, Display_Image_Format format) {
+void display_dma2d_ll_blit(const void *src, Display_Clip_Rect clipped, Display_Image_Format format) {
     ASSERT_RECT_NOT_OOB(clipped);
 
     // Claim bus
@@ -225,10 +235,11 @@ void display_dma2d_ll_blit(const uint16_t *src, Display_Clip_Rect clipped, Displ
     uint32_t cr_mode;
     bool blend;
     display_dma2d_set_params_from_format(format, &input_mode, &cr_mode, &blend);
+    bool is_l8 = (input_mode == DMA2D_INPUT_L8);
 
     display_dma2d_set_colour_mode(input_mode, blend);
 
-    display_dma2d_set_addresses(src, clipped, blend, false);
+    display_dma2d_set_addresses(src, clipped, blend, is_l8);
 
     display_dma2d_set_strides(clipped, blend);
 
@@ -258,7 +269,7 @@ void display_dma2d_ll_fill_rec(Display_Clip_Rect clipped, uint16_t colour) {
 static void display_dma2d_wait_idle(void) {
     while (dma2d_busy) {
         uint32_t status;
-        if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_DMA2D, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+        if (xTaskNotifyWaitIndexed(NOTIFY_DMA2D, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
             LOG("dma2d timeout\r\n");
             Error_Handler();
         }
@@ -269,18 +280,10 @@ static void display_dma2d_wait_idle(void) {
     }
 }
 
-// Wait for bus to be free and send the current frame buffer.
-// This waits only if game was faster than the last transfer.
-void display_ll_end_frame(void) {
-    if (caller == NULL) {
-        LOG("must call begin frame before end frame\r\n");
-        return;
-    }
-    display_dma2d_wait_idle();
-
+static void display_mdma_wait_idle(void) {
     while (mdma_busy) {
         uint32_t status;
-        if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
+        if (xTaskNotifyWaitIndexed(NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
             LOG("mdma timeout\r\n");
             Error_Handler();
         }
@@ -289,9 +292,25 @@ void display_ll_end_frame(void) {
             Error_Handler();
         }
     }
+}
 
-    xTaskNotifyStateClearIndexed(NULL, DISPLAY_NOTIFY_TE);
-    if (xTaskNotifyWaitIndexed(DISPLAY_NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
+void display_wait_idle(void) {
+    display_dma2d_wait_idle();
+    display_mdma_wait_idle();
+}
+
+// Wait for bus to be free and send the current frame buffer.
+// This waits only if game was faster than the last transfer.
+void display_ll_end_frame(void) {
+    if (caller == NULL) {
+        LOG("must call begin frame before end frame\r\n");
+        return;
+    }
+
+    display_wait_idle();
+
+    xTaskNotifyStateClearIndexed(NULL, NOTIFY_TE);
+    if (xTaskNotifyWaitIndexed(NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
         LOG("TE timeout\r\n");
     }
 
@@ -326,27 +345,33 @@ static inline void display_process_irq(uint32_t notify_index, DISPLAY_ERROR_CODE
 static void mdma_tx_cplt_callback(MDMA_HandleTypeDef *hmdma) {
     (void)hmdma;
     mdma_busy = 0;
-    display_process_irq(DISPLAY_NOTIFY_MDMA, DISPLAY_ERROR_NONE);
+    display_process_irq(NOTIFY_MDMA, DISPLAY_ERROR_NONE);
 }
 
 static void mdma_tx_err_callback(MDMA_HandleTypeDef *hmdma) {
     mdma_error = HAL_MDMA_GetError(hmdma);
-    display_process_irq(DISPLAY_NOTIFY_MDMA, DISPLAY_ERROR_MDMA);
+    display_process_irq(NOTIFY_MDMA, DISPLAY_ERROR_MDMA);
 }
 
 void te_irq_callback(void) { // not static cause this must be seen by the GPIO irq dispatcher
-    display_process_irq(DISPLAY_NOTIFY_TE, DISPLAY_ERROR_NONE);
+    display_process_irq(NOTIFY_TE, DISPLAY_ERROR_NONE);
 }
 
 static void dma2d_tx_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
     (void)hdma2d;
     dma2d_busy = 0;
-    display_process_irq(DISPLAY_NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
+    display_process_irq(NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
 }
 
 static void dma2d_tx_err_callback(DMA2D_HandleTypeDef *hdma2d) {
     dma2d_error = HAL_DMA2D_GetError(hdma2d);
-    display_process_irq(DISPLAY_NOTIFY_DMA2D, DISPLAY_ERROR_DMA2D);
+    display_process_irq(NOTIFY_DMA2D, DISPLAY_ERROR_DMA2D);
+}
+
+static void dma2d_clut_cplt_callback(DMA2D_HandleTypeDef *hdma2d) {
+    (void)hdma2d;
+    dma2d_busy = 0;
+    display_process_irq(NOTIFY_DMA2D, DISPLAY_ERROR_NONE);
 }
 
 void display_init(void) {
@@ -362,6 +387,7 @@ void display_init(void) {
     // register dma2d irq callbacks
     dma2d_handle->XferCpltCallback = dma2d_tx_cplt_callback;
     dma2d_handle->XferErrorCallback = dma2d_tx_err_callback;
+    dma2d_handle->CLUTLoadingCpltCallback = dma2d_clut_cplt_callback;
 }
 
 //////////////////////

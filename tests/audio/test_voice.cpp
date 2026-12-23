@@ -25,14 +25,14 @@ TEST_GROUP(audio_voice_test_group){
 }; 
 
 TEST(audio_voice_test_group, alloc_and_start_good_input) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
     VoiceHandle voice = audio_play_sfx(sound);
     CHECK_EQUAL(AUDIO_MAX_MUSIC_VOICES, voice & 0xFFu);
 }
 
 TEST(audio_voice_test_group, alloc_and_start_past_max_instance) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
     VoiceHandle voice = audio_play_sfx(sound);
     CHECK_EQUAL(AUDIO_MAX_MUSIC_VOICES, voice & 0xFFu);
@@ -42,7 +42,7 @@ TEST(audio_voice_test_group, alloc_and_start_past_max_instance) {
 }
 
 TEST(audio_voice_test_group, alloc_and_start_mult_instance) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 4);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 4);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
     VoiceHandle voice;
     for (size_t i = 0; i < 4; ++i) {
@@ -52,7 +52,7 @@ TEST(audio_voice_test_group, alloc_and_start_mult_instance) {
 }
 
 TEST(audio_voice_test_group, pcm16_voice_mix_into) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
 
     // Play the same voice twice (max instance = 2)
@@ -73,7 +73,7 @@ TEST(audio_voice_test_group, pcm16_voice_mix_into) {
 }
 
 TEST(audio_voice_test_group, pcm16_voice_mix_into_pause_1) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
 
     // Play the same voice twice (max instance = 2)
@@ -97,7 +97,7 @@ TEST(audio_voice_test_group, pcm16_voice_mix_into_pause_1) {
 }
 
 TEST(audio_voice_test_group, pcm16_voice_mix_into_pause_1_resume) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
 
     // Play the same voice twice (max instance = 2)
@@ -127,7 +127,7 @@ TEST(audio_voice_test_group, pcm16_voice_mix_into_pause_1_resume) {
 }
 
 TEST(audio_voice_test_group, pcm16_voice_mix_into_then_stop_all) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 2);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
 
     // Play the same voice twice (max instance = 2)
@@ -153,7 +153,7 @@ TEST(audio_voice_test_group, pcm16_voice_mix_into_then_stop_all) {
 
 
 TEST(audio_voice_test_group, invalid_handles_are_ignored) {
-    Sfx sound = audio_sfx_load(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
+    Sfx sound = audio_sfx_load_from_raw_pcm(clip16, CLIP16_LEN, 1.0f, 48000, SFX_PCM16, 1);
     CHECK_TRUE(sound != AUDIO_SFX_INVALID);
     VoiceHandle voice = audio_play_sfx(sound);
     CHECK_TRUE(voice != AUDIO_VOICE_INVALID);

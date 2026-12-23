@@ -30,15 +30,15 @@ static void log_task(void *pvParams) {
     LogMsg received;
 
     for (;;) {
-        //receive from  q
+        // receive from  q
         (void)xQueueReceive(log_q, &received, portMAX_DELAY);
 
         printf("%s", received.msg);
     }
 }
 
-//NOTE(vasilis): any task that calls this function must consider
-//that it allocates `LOG_MAX_MSG_LEN` (default 64) bytes on its stack.
+// NOTE(vasilis): any task that calls this function must consider
+// that it allocates `LOG_MAX_MSG_LEN` (default 64) bytes on its stack.
 void log_printf(const char *fmt, ...) {
     if (log_q == NULL) {
         return;
@@ -58,7 +58,7 @@ void log_printf(const char *fmt, ...) {
     (void)xQueueSend(log_q, &out, 0);
 }
 
-//NOTE(vasilis): Are you sure you need to log from an ISR?
+// NOTE(vasilis): Are you sure you need to log from an ISR?
 void log_printf_FromISR(const char *fmt, ...) {
     if (log_q == NULL) {
         return;
@@ -80,7 +80,7 @@ void log_printf_FromISR(const char *fmt, ...) {
     portYIELD_FROM_ISR(woken);
 }
 
-//NOTE(vasilis): Returns `false` on failure
+// NOTE(vasilis): Returns `false` on failure
 bool log_init(void) {
     log_q = xQueueCreate(5, sizeof(LogMsg));
 

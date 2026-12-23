@@ -3,7 +3,7 @@ version = 1
 # Own project files without an SPDX header
 [[annotations]]
 path = ["*.md",".vscode/*","utils/*.png", "utils/*.jpg", "CMakeLists.txt", "CMakePresets.json", "Dockerfile", ".dockerignore",
-        ".gitignore",".gitattributes", "**/.clangd", "**/.clang-format", ".github/**", "tests/CMakeLists.txt",
+        ".gitignore",".gitattributes", "**/.clangd", "**/compile_flags.txt", "**/.clang-format", ".github/**", "tests/CMakeLists.txt",
         "schematics/**", "bom/**", "docs/images/**", "cubemx/cubemx_project.ioc", "cubemx/.mxproject"]
 SPDX-FileCopyrightText = "2026 Vasilis Narain"
 SPDX-License-Identifier = "MIT"

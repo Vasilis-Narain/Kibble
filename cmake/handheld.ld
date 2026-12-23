@@ -64,7 +64,7 @@ ITCMRAM (rwx)      : ORIGIN = 0x00000000, LENGTH = 64K
 
 RAM_NOCACHE (rwx)      : ORIGIN = 0x240a0000, LENGTH = 384K
 
-GAME_REGION (rwx)      : ORIGIN = 0x24040000, LENGTH = 256K
+GAME_REGION (rwx)      : ORIGIN = 0x24040000, LENGTH = 384K
 
 /*end of MX regions*/
 }

@@ -11,4 +11,4 @@ arm-none-eabi-gcc -c -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -O2
 
 arm-none-eabi-gcc -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -nostartfiles -T game.ld -Wl,--gc-sections -Wl,-Map=game_main.map game_start.o game_main.o -o pong.elf
 
-arm-none-eabi-objcopy -O binary pong.elf Pong.bin
+arm-none-eabi-objcopy -O binary pong.elf pong.bin

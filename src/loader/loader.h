@@ -16,5 +16,7 @@
 void loader_close_game(void);
 bool loader_game_should_close(void);
 FRESULT loader_call_game(const KibbleGame *game);
+FRESULT loader_load_kbpal(const char *path, uint32_t *out);
+FRESULT loader_load_kbim(const char *path, uint8_t *out, Display_Image_t *img_desc);
 
 #endif // KIBBLE_LOADER_H

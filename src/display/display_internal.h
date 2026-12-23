@@ -27,7 +27,7 @@ uint16_t *display_ll_begin_frame(void);
 void display_ll_end_frame(void);
 uint32_t display_ll_fb_index_from_xy(uint32_t x, uint32_t y);
 
-void display_dma2d_ll_blit(const uint16_t *src, Display_Clip_Rect clipped, Display_Image_Format input_mode);
+void display_dma2d_ll_blit(const void *src, Display_Clip_Rect clipped, Display_Image_Format input_mode);
 void display_dma2d_ll_blend_a8(const uint8_t *src, Display_Clip_Rect clipped, uint16_t colour, uint8_t alpha);
 
 #endif // KIBBLE_DISPLAY_INTERNAL_H

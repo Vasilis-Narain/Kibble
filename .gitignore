@@ -7,6 +7,8 @@ audio_samples/*.wav
 audio_samples/audio_wav_parser
 *.ilk
 *.pdb
+*.png
+*.gpl
 
 # KiCad
 .history/
@@ -20,3 +22,12 @@ game_examples/**/*.o
 game_examples/**/*.bin
 game_examples/**/*.elf
 game_examples/**/*.map
+
+game_examples/**/**/*.o
+game_examples/**/**/*.bin
+game_examples/**/**/*.elf
+game_examples/**/**/*.map
+
+# L8 Converted Assets
+*.kbim
+*.kbpal

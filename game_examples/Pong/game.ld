@@ -7,7 +7,7 @@ ENTRY(_game_start)
 
 MEMORY
 {
-    GAME (rwx) : ORIGIN = 0x24040000, LENGTH = 256K
+    GAME (rwx) : ORIGIN = 0x24040000, LENGTH = 384K
 }
 
 SECTIONS
@@ -48,6 +48,8 @@ SECTIONS
         . = ALIGN(4);
         __bss_end = .;
     } > GAME
+
+    __bss_size = __bss_end - __bss_start;
 
     /DISCARD/ :
     {

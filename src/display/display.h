@@ -21,9 +21,14 @@ Display_Text_Size display_measure_text(const char *str, const Display_Font_t *fo
 void display_draw_rec(int32_t x, int32_t y, uint32_t w, uint32_t h, uint16_t c, uint8_t alpha);
 
 // display_hw.c
+void display_wait_idle(void);
 void display_hw_init(void);
 void display_init(void);
 void display_set_brightness(float brightness);
 void te_irq_callback(void);
+void display_claim_caller(void);
+
+// tmp
+void display_dma2d_ll_set_clut(const uint32_t *clut, uint32_t size);
 
 #endif // KIBBLE_DISPLAY_H
