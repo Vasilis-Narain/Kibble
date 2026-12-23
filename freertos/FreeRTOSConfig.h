@@ -29,7 +29,8 @@ extern uint32_t SystemCoreClock; /* kept up to date by the HAL (system_stm32h7xx
 
 /* ---- Memory -------------------------------------------------------------- */
 #define configSUPPORT_DYNAMIC_ALLOCATION 1
-#define configSUPPORT_STATIC_ALLOCATION 0 /* 1 needs extra callbacks for idle/timer task memory */
+#define configSUPPORT_STATIC_ALLOCATION 1 /* 1 needs extra callbacks for idle/timer task memory */
+#define configKERNEL_PROVIDED_STATIC_MEMORY 1
 #define configTOTAL_HEAP_SIZE (32 * 1024) /* heap_4 array → .bss → DTCM. NO DMA buffers from here! */
 
 /* ---- Hooks / debugging ---------------------------------------------------- */
@@ -73,6 +74,6 @@ extern uint32_t SystemCoreClock; /* kept up to date by the HAL (system_stm32h7xx
 #define INCLUDE_xTaskGetSchedulerState 1
 #define INCLUDE_uxTaskGetStackHighWaterMark 1
 
-#define configTASK_NOTIFICATION_ARRAY_ENTRIES 4
+#define configTASK_NOTIFICATION_ARRAY_ENTRIES 5
 
 #endif /* FREERTOS_CONFIG_H */

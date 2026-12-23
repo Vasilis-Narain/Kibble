@@ -146,22 +146,22 @@ static void sd_task(void *params) {
         xTaskNotifyWaitIndexed(NOTIFY_SD, 0, 0, &(status), portMAX_DELAY); \
     } while (0)
 
-SD_Dir_Handle sd_opendir(const char *path) {
-    SD_Dir_Handle handle = sd_dir_pool_alloc();
+FRESULT sd_opendir(SD_Dir_Handle *handle, const char *path) {
+    *handle = sd_dir_pool_alloc();
 
-    if (handle == SD_HANDLE_ERROR) return handle;
+    if (*handle == SD_HANDLE_ERROR) return FR_TOO_MANY_OPEN_FILES;
 
     SD_Request request = {
         .op = SD_REQUEST_OPENDIR,
         .args.opendir = {
-            .handle = (uint16_t)handle,
+            .handle = *handle,
             .path = path,
         },
     };
     uint32_t res;
     SD_PUSH_REQUEST(sd_q, request, res);
 
-    return handle;
+    return res;
 }
 
 FRESULT sd_readdir(SD_Dir_Handle handle, FILINFO *fno) {
@@ -181,15 +181,15 @@ FRESULT sd_readdir(SD_Dir_Handle handle, FILINFO *fno) {
     return res;
 }
 
-SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
-    SD_Fil_Handle handle = sd_fil_pool_alloc();
+FRESULT sd_open(SD_Fil_Handle *handle, const char *path, SD_Open_Mode mode) {
+    *handle = sd_fil_pool_alloc();
 
-    if (handle == SD_HANDLE_ERROR) return handle;
+    if (*handle == SD_HANDLE_ERROR) return FR_TOO_MANY_OPEN_FILES;
 
     SD_Request request = {
         .op = SD_REQUEST_OPEN,
         .args.open = {
-            .handle = handle,
+            .handle = *handle,
             .path = path,
             .mode = mode,
         },
@@ -197,7 +197,7 @@ SD_Fil_Handle sd_open(const char *path, SD_Open_Mode mode) {
     uint32_t res;
     SD_PUSH_REQUEST(sd_q, request, res);
 
-    return handle;
+    return res;
 }
 
 FRESULT sd_seek(SD_Fil_Handle handle, uint32_t offset) {
@@ -246,10 +246,22 @@ FRESULT sd_read_blocking(SD_Fil_Handle handle, void *dst, uint32_t size) {
 
 // NOTE(vasilis): Utility for open->read->close into dst
 FRESULT sd_load(const char *path, uint32_t src_offset, void *dst, uint32_t size) {
-    SD_Fil_Handle handle = sd_open(path, SD_OPEN_READ);
-    FRESULT res = sd_seek(handle, src_offset);
+    SD_Fil_Handle handle;
+
+    FRESULT res = sd_open(&handle, path, SD_OPEN_READ);
+    if (res != FR_OK) goto bad_close;
+
+    res = sd_seek(handle, src_offset);
+    if (res != FR_OK) goto bad_close;
+
     res = sd_read_blocking(handle, dst, size);
+    if (res != FR_OK) goto bad_close;
+
     res = sd_close(handle);
+    return res;
+
+bad_close:
+    sd_close(handle);
     return res;
 }
 
@@ -331,6 +343,7 @@ static void sd_serve_generic(SD_Request *request) {
         if (request->args.read.size != bytes_read) {
             res = FR_INVALID_PARAMETER;
         }
+        request->bytes_read = bytes_read;
         xTaskNotifyIndexed(request->caller, NOTIFY_SD, (uint32_t)res, eSetValueWithOverwrite);
 
         break;

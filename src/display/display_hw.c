@@ -78,6 +78,10 @@ static inline void display_set_pwm_duty_cycle(uint32_t value) {
     __HAL_TIM_SET_COMPARE(pwm_handle, TIM_CHANNEL_1, value);
 }
 
+void display_claim_caller(void) {
+    caller = xTaskGetCurrentTaskHandle();
+}
+
 // Sets brightness. Clamps `brightness` to [0,1]
 void display_set_brightness(float brightness) {
     uint32_t val;
@@ -276,15 +280,7 @@ static void display_dma2d_wait_idle(void) {
     }
 }
 
-// Wait for bus to be free and send the current frame buffer.
-// This waits only if game was faster than the last transfer.
-void display_ll_end_frame(void) {
-    if (caller == NULL) {
-        LOG("must call begin frame before end frame\r\n");
-        return;
-    }
-    display_dma2d_wait_idle();
-
+static void display_mdma_wait_idle(void) {
     while (mdma_busy) {
         uint32_t status;
         if (xTaskNotifyWaitIndexed(NOTIFY_MDMA, 0, 0, &status, pdMS_TO_TICKS(DISPLAY_TIMEOUT_MS)) == pdFALSE) {
@@ -296,6 +292,22 @@ void display_ll_end_frame(void) {
             Error_Handler();
         }
     }
+}
+
+void display_wait_idle(void) {
+    display_dma2d_wait_idle();
+    display_mdma_wait_idle();
+}
+
+// Wait for bus to be free and send the current frame buffer.
+// This waits only if game was faster than the last transfer.
+void display_ll_end_frame(void) {
+    if (caller == NULL) {
+        LOG("must call begin frame before end frame\r\n");
+        return;
+    }
+
+    display_wait_idle();
 
     xTaskNotifyStateClearIndexed(NULL, NOTIFY_TE);
     if (xTaskNotifyWaitIndexed(NOTIFY_TE, 0, 0, NULL, pdMS_TO_TICKS(50)) == pdFALSE) {
