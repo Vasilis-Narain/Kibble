@@ -30,3 +30,16 @@ SPDX-License-Identifier = "Apache-2.0"
 path = ["FatFs/**"]
 SPDX-FileCopyrightText = "(C)ChaN, 2025"
 SPDX-License-Identifier  = "LicenseRef-FatFs"
+
+# Adafruit 3D models, from github.com/adafruit/Adafruit_CAD_Parts
+[[annotations]]
+path = ["schematics/3d_models/1119-12mm-TactileSwitch.step",
+        "schematics/3d_models/adafruit_512_analog_2_axis_joystick.step"]
+SPDX-FileCopyrightText = "2016 Adafruit Industries"
+SPDX-License-Identifier = "MIT"
+
+# Button footprint, converted from github.com/adafruit/Adafruit-Eagle-Library
+[[annotations]]
+path = ["schematics/input_board/Kibble.pretty/B3F-40XX.kicad_mod"]
+SPDX-FileCopyrightText = "Adafruit Industries"
+SPDX-License-Identifier = "LicenseRef-Adafruit-Public-Domain"

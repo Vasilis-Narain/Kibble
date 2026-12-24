@@ -1,0 +1,7 @@
+Adafruit Eagle Library
+Source: https://github.com/adafruit/Adafruit-Eagle-Library
+
+The repository has no license file. Its description on GitHub (read on
+2026-12-24) states:
+
+"Its released into the Public Domain - that means you can do whatever you want."
