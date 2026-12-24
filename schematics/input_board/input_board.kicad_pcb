@@ -1222,12 +1222,12 @@
 	(footprint "Kibble:orsuka_logo_silkscreen"
 		(layer "F.Cu")
 		(uuid "3447e483-c407-4060-a875-6c504c5e6f0d")
-		(at 96.5 74.75)
+		(at 102 74.75)
 		(property "Reference" "G***"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
-			(uuid "90fe356b-7d80-4a43-acba-4b85afbb0afb")
+			(uuid "c28dc940-366a-4541-869c-302a272c1ecd")
 			(effects
 				(font
 					(size 1.5 1.5)
@@ -1239,7 +1239,7 @@
 			(at 0.75 0 0)
 			(layer "F.SilkS")
 			(hide yes)
-			(uuid "ff8acda4-9b84-4c50-a9f4-1daaf245f442")
+			(uuid "d82b6578-e7fc-4d85-8b2a-cf64d3bcd22e")
 			(effects
 				(font
 					(size 1.5 1.5)
@@ -1251,7 +1251,7 @@
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "ee013bd1-7d18-4968-b319-d15ab22b54cb")
+			(uuid "28caf053-8a45-4cc0-b6e3-8951e4cf2e28")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1262,7 +1262,7 @@
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "88d56a6f-ca34-417c-b918-d4fdcd5fea52")
+			(uuid "0af1d4a7-4039-49a0-bb87-bb35780b2d92")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15441,7 +15441,7 @@
 		)
 	)
 	(gr_text "inputs board v0.1"
-		(at 89.25 81.25 0)
+		(at 36.75 117 0)
 		(layer "F.SilkS")
 		(uuid "15603ac8-c126-4452-8ec5-3dd894336844")
 		(effects
@@ -15452,8 +15452,32 @@
 			(justify left bottom)
 		)
 	)
-	(gr_text "@orsuka"
-		(at 91.75 79.75 0)
+	(gr_text "LICENSE: CERN-OHL-P-2.0"
+		(at 36.75 118.75 0)
+		(layer "F.SilkS")
+		(uuid "076fce74-6162-4109-ab2d-85b9c540393e")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left bottom)
+		)
+	)
+	(gr_text "github.com/Vasilis-Narain/Kibble"
+		(at 36.75 120.5 0)
+		(layer "F.SilkS")
+		(uuid "ed401bf2-03f2-412f-bb2f-a2e786bfcf47")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left bottom)
+		)
+	)
+	(gr_text "twitch.tv/orsuka"
+		(at 36.75 122.5 0)
 		(layer "F.SilkS")
 		(uuid "75ccee16-6507-4aa6-b6f1-cfab9b3342ff")
 		(effects

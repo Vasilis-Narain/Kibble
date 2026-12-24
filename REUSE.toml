@@ -4,7 +4,7 @@ version = 1
 [[annotations]]
 path = ["*.md",".vscode/*","utils/*.png", "utils/*.jpg", "CMakeLists.txt", "CMakePresets.json", "Dockerfile", ".dockerignore",
         ".gitignore",".gitattributes", "**/.clangd", "**/compile_flags.txt", "**/.clang-format", ".github/**", "tests/CMakeLists.txt",
-        "schematics/**", "bom/**", "docs/images/**", "cubemx/cubemx_project.ioc", "cubemx/.mxproject"]
+        "docs/images/**", "cubemx/cubemx_project.ioc", "cubemx/.mxproject"]
 SPDX-FileCopyrightText = "2026 Vasilis Narain"
 SPDX-License-Identifier = "MIT"
 
@@ -30,6 +30,12 @@ SPDX-License-Identifier = "Apache-2.0"
 path = ["FatFs/**"]
 SPDX-FileCopyrightText = "(C)ChaN, 2025"
 SPDX-License-Identifier  = "LicenseRef-FatFs"
+
+# Own hardware design files
+[[annotations]]
+path = ["schematics/**", "bom/**"]
+SPDX-FileCopyrightText = "2026 Vasilis Narain"
+SPDX-License-Identifier = "CERN-OHL-P-2.0"
 
 # Adafruit 3D models, from github.com/adafruit/Adafruit_CAD_Parts
 [[annotations]]

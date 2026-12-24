@@ -38,3 +38,8 @@ API's should strive for similar usage and simplicity.
 - [ ] user facing audio API
 - [ ] pcb schematic v1
 - [ ] iterate on final schematics
+
+## License
+- Code: [MIT](LICENSE)
+- Hardware design files (`schematics/`, `bom/`): [CERN-OHL-P-2.0](LICENSES/CERN-OHL-P-2.0.txt)
+- Third-party files keep their own licenses, listed in [REUSE.toml](REUSE.toml)
