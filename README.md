@@ -30,7 +30,7 @@ API's should strive for similar usage and simplicity.
 - [x] ci unit testing
 - [ ] HIL automatic testing (learn how it works and decide if necessary)
 - [x] button input driver (GPIO)
-- [ ] display driver
+- [x] display driver
 - [x] audio driver
 - [x] sd card integration (4-byte mode not working yet: throwing CRC errors)
 - [ ] user facing input API
@@ -42,4 +42,4 @@ API's should strive for similar usage and simplicity.
 ## License
 - Code: [MIT](LICENSE)
 - Hardware design files (`schematics/`, `bom/`): [CERN-OHL-P-2.0](LICENSES/CERN-OHL-P-2.0.txt)
-- Third-party files keep their own licenses, listed in [REUSE.toml](REUSE.toml)
+- Licenses for third-party files listed in [REUSE.toml](REUSE.toml)
