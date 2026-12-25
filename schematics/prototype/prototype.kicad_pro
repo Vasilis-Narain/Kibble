@@ -237,6 +237,7 @@
       "pin_to_pin": "warning",
       "power_pin_not_driven": "error",
       "same_local_global_label": "warning",
+      "same_local_global_power": "warning",
       "similar_label_and_power": "warning",
       "similar_labels": "warning",
       "similar_power": "warning",
@@ -429,7 +430,7 @@
         "uuid": "9db1e270-ec16-463e-aabc-c612eb5c81db"
       }
     ],
-    "used_designators": "U1,#PWR1-6,#FLG1-3",
+    "used_designators": "#FLG1-3,#PWR1-6,U1",
     "variants": []
   },
   "sheets": [
